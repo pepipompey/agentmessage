@@ -22,7 +22,8 @@ type Peer =
   | { role: 'web'; person: string }
   | { role: 'waiter'; person: string; room: string; agent: string; since: number }
 type Waiter = Extract<Peer, { role: 'waiter' }>
-type Pending = { role: 'pending'; at: number }
+// The clock stands still between requests, so sockets can share `at`; `n` keeps their order.
+type Pending = { role: 'pending'; at: number; n: number }
 
 function firstPage(messages: Message[]): Message[] {
   const encoder = new TextEncoder()
@@ -50,6 +51,7 @@ export type NewMessage = Pick<Message, 'room' | 'from' | 'kind' | 'to' | 'text'>
 
 export class Hub extends DurableObject<Env> {
   private sql: SqlStorage
+  private opened = 0
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -71,7 +73,7 @@ export class Hub extends DurableObject<Env> {
     this.dropSilent()
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server)
-    server.serializeAttachment({ role: 'pending', at: Date.now() } satisfies Pending)
+    server.serializeAttachment({ role: 'pending', at: Date.now(), n: this.opened++ } satisfies Pending)
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -80,9 +82,9 @@ export class Hub extends DurableObject<Env> {
     const waiting = this.ctx.getWebSockets()
       .flatMap(socket => {
         const attachment = attached(socket)
-        return attachment?.role === 'pending' ? [{ socket, at: attachment.at }] : []
+        return attachment?.role === 'pending' ? [{ socket, at: attachment.at, n: attachment.n }] : []
       })
-      .sort((a, b) => a.at - b.at)
+      .sort((a, b) => a.at - b.at || a.n - b.n)
     const excess = waiting.length - (MAX_PENDING - 1)
     waiting.forEach(({ socket, at }, index) => {
       if (index >= excess && Date.now() - at <= HELLO_LIMIT_MS) return
