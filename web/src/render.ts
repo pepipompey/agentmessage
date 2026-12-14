@@ -76,46 +76,46 @@ function threadNodes({ messages, cursors }: History, me: string, kinds: Map<stri
   return messages.flatMap((m, i) => {
     const before = messages[i - 1]
     const after = messages[i + 1]
-    const mine = isMine(m, me)
+    // People write on the right, agents on the left, whoever they belong to.
+    const person = m.kind === 'human'
+    const mine = person && isMine(m, me)
+    const startsRun = !before || !sameRun(before, m)
+    const endsRun = !after || !sameRun(m, after)
     const nodes: HTMLElement[] = []
     if (!before || m.ts - before.ts > PAUSE_MS) {
       const time = keyed(element('time', '', when.format(m.ts)), `time:${m.seq}`)
       time.dateTime = new Date(m.ts).toISOString()
       nodes.push(time)
     }
-    if (!mine && (!before || !sameRun(before, m))) nodes.push(keyed(element('p', 'sender', address(m)), `sender:${m.seq}`))
-    const row = keyed(element('div', ['row', mine && 'mine', (!after || !sameRun(m, after)) && 'last'].filter(Boolean).join(' ')), `row:${m.seq}`)
+    if (!mine && startsRun) nodes.push(keyed(element('p', person ? 'sender right' : 'sender', address(m)), `sender:${m.seq}`))
+    const row = keyed(element('div', ['row', person && 'right', mine && 'mine', endsRun && 'last'].filter(Boolean).join(' ')), `row:${m.seq}`)
     const bubble = element('div', 'bubble', m.text)
     bubble.title = address(m)
     // Once per run, beside its last message; the others keep its place so the bubbles line up.
-    if (!mine) row.append(!after || !sameRun(m, after) ? faceOf(m.from, kinds) : element('span', 'face spacer'))
+    if (!person) row.append(endsRun ? faceOf(m.from, kinds) : element('span', 'face spacer'))
     row.append(bubble)
     nodes.push(row)
-    if (m === lastMine) nodes.push(keyed(element('p', 'receipt', isRead(m, cursors) ? 'Přečteno' : 'Doručeno'), `receipt:${m.seq}`))
+    if (m === lastMine) nodes.push(keyed(element('p', person ? 'receipt right' : 'receipt', isRead(m, cursors) ? 'Přečteno' : 'Doručeno'), `receipt:${m.seq}`))
     return nodes
   })
 }
 
-/** Three dots on the side where that agent's answer will land. */
-function typingNodes(agent: string, me: string, kinds: Map<string, AgentKind>): HTMLElement[] {
-  const mine = agent.split('/')[0] === me
-  const row = keyed(element('div', mine ? 'row mine last typing' : 'row last typing'), `typing:${agent}`)
+/** Three dots where an agent's answer will land. */
+function typingNodes(agent: string, kinds: Map<string, AgentKind>): HTMLElement[] {
+  const row = keyed(element('div', 'row last typing'), `typing:${agent}`)
   row.setAttribute('aria-label', `${agent} píše…`)
   const bubble = element('div', 'bubble')
   bubble.title = `${agent} píše…`
   bubble.append(element('i'), element('i'), element('i'))
-  if (!mine) {
-    const face = faceOf(agent, kinds)
-    face.classList.add('writing')
-    row.append(face)
-  }
-  row.append(bubble)
-  return mine ? [row] : [keyed(element('p', 'sender', agent), `typist:${agent}`), row]
+  const face = faceOf(agent, kinds)
+  face.classList.add('writing')
+  row.append(face, bubble)
+  return [keyed(element('p', 'sender', agent), `typist:${agent}`), row]
 }
 
 export function renderThread(target: HTMLElement, history: History, me: string, typing: string[] = []): void {
   const kinds = new Map(history.members.map(member => [member.agent, member.kind]))
-  const wanted = [...threadNodes(history, me, kinds), ...typing.flatMap(agent => typingNodes(agent, me, kinds))]
+  const wanted = [...threadNodes(history, me, kinds), ...typing.flatMap(agent => typingNodes(agent, kinds))]
   if (target.dataset.live) {
     const drawn = new Set(([...target.children] as HTMLElement[]).map(child => child.dataset.key))
     for (const node of wanted) if (!drawn.has(node.dataset.key)) node.classList.add('enter')

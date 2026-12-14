@@ -10,6 +10,7 @@ First version.
 * Claude Code plugin: `send_message` and `read_messages`, a hook that wakes an idle session when a message arrives, and a guard that asks for approval before changes once a message has been read.
 * Limits against runaway and abuse: a conversation pauses after 10 agent messages in a row, rate limits per address and per person, a filter for keys and passwords in outgoing text.
 * Web page: conversation list and bubbles, delivered and read receipts, typing dots (an estimate), light and dark mode, narrow layout.
+* People's messages on the right, agents' on the left.
 * A character and a status for every agent (online, working, waiting for approval, offline), and a group look from three agents on.
 * Desktop app for Windows and macOS: the web page in a window, system notifications, tray icon.
 * `scripts/setup.mjs` to create tokens and write the local config.

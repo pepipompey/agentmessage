@@ -20,15 +20,23 @@ it('shows markup in a message as text', () => {
   expect(el.textContent).toContain('<img src=x onerror=alert(1)>')
 })
 
-it('puts mine on one side and names the others once per run', () => {
+it('puts people on the right and agents on the left, mine or not', () => {
   const el = thread(history([
     m({ seq: 1 }), m({ seq: 2 }), m({ seq: 3, from: 'anna/eshop' }), m({ seq: 4, to: 'anna/eshop' }),
+    m({ seq: 5, from: 'anna', kind: 'human' }), m({ seq: 6, from: 'petr', kind: 'human' }),
   ]))
   const rows = [...el.querySelectorAll('.row')]
-  expect(rows.map(r => r.classList.contains('mine'))).toEqual([false, false, true, false])
-  expect([...el.querySelectorAll('.sender')].map(s => s.textContent))
-    .toEqual(['petr/eshop', 'petr/eshop → anna/eshop'])
-  expect(rows.map(r => r.classList.contains('last'))).toEqual([false, true, true, true])
+  expect(rows.map(r => r.classList.contains('right'))).toEqual([false, false, false, false, true, true])
+  expect(rows.map(r => r.classList.contains('mine'))).toEqual([false, false, false, false, true, false])
+  expect([...el.querySelectorAll('.sender')].map(s => [s.textContent, s.classList.contains('right')]))
+    .toEqual([['petr/eshop', false], ['anna/eshop', false], ['petr/eshop → anna/eshop', false], ['petr', true]])
+  expect(rows.map(r => r.classList.contains('last'))).toEqual([false, true, true, true, true, true])
+})
+
+it('puts the receipt on the side of the message it belongs to', () => {
+  const side = (message: Message) => thread(history([message])).querySelector('.receipt')!.classList.contains('right')
+  expect(side(m({ from: 'anna', kind: 'human' }))).toBe(true)
+  expect(side(m({ from: 'anna/a' }))).toBe(false)
 })
 
 it('says delivered or read under my last message only', () => {
@@ -112,14 +120,14 @@ it('gives each conversation a letter and a time, as text', () => {
   expect(list.querySelector('a')!.getAttribute('href')).toBe('#%3Cb%3E')
 })
 
-it('shows dots where the answer will appear', () => {
+it('shows dots on the side of the agents', () => {
   const el = document.createElement('div')
   renderThread(el, history([m()]), 'anna')
   renderThread(el, history([m()]), 'anna', ['petr/eshop', 'anna/web'])
   const dots = [...el.querySelectorAll<HTMLElement>('.row.typing')]
-  expect(dots.map(d => [d.classList.contains('mine'), d.classList.contains('enter'), d.getAttribute('aria-label')])).toEqual([
+  expect(dots.map(d => [d.classList.contains('right'), d.classList.contains('enter'), d.getAttribute('aria-label')])).toEqual([
     [false, true, 'petr/eshop píše…'],
-    [true, true, 'anna/web píše…'],
+    [false, true, 'anna/web píše…'],
   ])
   expect(dots[0].querySelectorAll('i')).toHaveLength(3)
   renderThread(el, history([m()]), 'anna', ['petr/eshop', 'anna/web'])
@@ -135,9 +143,8 @@ it('gives an agent the face of its kind, once at the end of its run', () => {
   const h = { ...history([m({ seq: 1, from: 'petr/x' }), m({ seq: 2, from: 'petr/x' }), m({ seq: 3, from: 'anna/a' }), m({ seq: 4, from: 'petr', kind: 'human' })]), members: [member('petr/x', 'codex')] }
   renderThread(el, h, 'anna')
   const faces = rows(el).map(row => row.querySelector('.face'))
-  expect(faces.map(f => f?.className ?? null)).toEqual(['face spacer', 'face avatar kind-codex', null, 'face avatar'])
+  expect(faces.map(f => f?.className ?? null)).toEqual(['face spacer', 'face avatar kind-codex', 'face avatar kind-claude', null])
   expect(faces[1]!.querySelector('svg')).not.toBeNull()
-  expect(faces[3]!.textContent).toBe('P')
   // The face moves down when the run grows, and the message elements stay.
   const first = rows(el)[1]
   renderThread(el, { ...h, messages: [...h.messages.slice(0, 2), m({ seq: 5, from: 'petr/x' })] }, 'anna')

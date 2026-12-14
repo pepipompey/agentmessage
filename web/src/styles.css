@@ -1,6 +1,6 @@
 :root {
   --bg: #fff; --side: #f6f6f6; --line: #e3e3e6; --text: #000; --muted: #6c6c70;
-  --mine: #0a7cff; --theirs: #e9e9eb; --live: #34c759; --danger: #c6251c; --hover: rgba(0, 0, 0, .05);
+  --mine: #0a7cff; --person: #248a3d; --theirs: #e9e9eb; --live: #34c759; --danger: #c6251c; --hover: rgba(0, 0, 0, .05);
   /* A spring that overshoots a little, and the curve iOS uses for sliding screens. */
   --spring: cubic-bezier(.2, .9, .25, 1.25);
   --glide: cubic-bezier(.32, .72, 0, 1);
@@ -87,21 +87,26 @@ header h2 { font-size: 13px; }
 .row { display: flex; align-items: flex-end; }
 .face { flex: none; width: 28px; height: 28px; margin-right: 8px; font-size: 13px; }
 .face.spacer { visibility: hidden; }
-.row.mine { justify-content: flex-end; }
+.row.right { justify-content: flex-end; }
 .bubble {
   position: relative; max-width: min(70%, 62ch); padding: 7px 12px; border-radius: 18px;
   background: var(--theirs); white-space: pre-wrap; overflow-wrap: anywhere; transform-origin: bottom left;
 }
-.mine .bubble { background: var(--mine); color: #fff; transform-origin: bottom right; }
+/* People: mine blue, other people green. Agents stay grey on the left. */
+.right .bubble { background: var(--person); color: #fff; transform-origin: bottom right; }
+.right.mine .bubble { background: var(--mine); }
 /* The tail under the last bubble of a run. */
 .last { margin-bottom: 6px; }
 .last .bubble::before, .last .bubble::after { content: ''; position: absolute; bottom: 0; height: 18px; }
 .last .bubble::before { left: -6px; width: 18px; background: var(--theirs); border-bottom-right-radius: 15px 13px; }
 /* A touch taller than the tail it trims, or a hairline of it shows above. */
 .last .bubble::after { left: -10px; width: 10px; height: 20px; background: var(--bg); border-bottom-right-radius: 10px; }
-.mine.last .bubble::before { left: auto; right: -6px; background: var(--mine); border-radius: 0 0 0 15px / 0 0 0 13px; }
-.mine.last .bubble::after { left: auto; right: -10px; border-radius: 0 0 0 10px; }
-.receipt { align-self: flex-end; margin: -3px 2px 4px 0; font-size: 11px; font-weight: 600; color: var(--muted); }
+.right.last .bubble::before { left: auto; right: -6px; background: var(--person); border-radius: 0 0 0 15px / 0 0 0 13px; }
+.right.mine.last .bubble::before { background: var(--mine); }
+.right.last .bubble::after { left: auto; right: -10px; border-radius: 0 0 0 10px; }
+.receipt { align-self: flex-start; margin: -3px 0 4px 50px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.receipt.right { align-self: flex-end; margin: -3px 2px 4px 0; }
+.sender.right { align-self: flex-end; margin: 8px 14px 1px 0; }
 
 /* Mine fly up from where they were typed; the others pop out of their corner. */
 .row.enter .bubble { animation: arrive .42s var(--spring) both; }
@@ -123,7 +128,6 @@ header h2 { font-size: 13px; }
 /* Someone is composing an answer. */
 .typing .bubble { display: flex; gap: 4px; padding: 12px 13px; }
 .typing .bubble i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); animation: typing 1.3s ease-in-out infinite; }
-.typing.mine .bubble i { background: rgba(255, 255, 255, .85); }
 .typing .bubble i:nth-child(2) { animation-delay: .18s; }
 .typing .bubble i:nth-child(3) { animation-delay: .36s; }
 @keyframes typing { 0%, 60%, 100% { opacity: .35; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
