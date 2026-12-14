@@ -11,7 +11,9 @@ shared/    protokol
 scripts/   generování tokenů
 ```
 
-`plugin/dist/` je v gitu schválně, aby instalace pluginu nevyžadovala sestavování. Po změně ve `plugin/src/` spusťte `pnpm --filter plugin build` a výsledek commitněte.
+`plugin/dist/` je v gitu schválně, aby instalace pluginu nevyžadovala sestavování. Po změně ve `plugin/src/` spusťte `pnpm --filter plugin build` a výsledek commitněte. Workflow `check` to hlídá u každého pull requestu a commitu do `main`.
+
+Kontrola hlídá jen shodu `dist` se zdroji. Změny v `.github/`, `plugin/build.mjs`, `package.json` a `pnpm-lock.yaml` od cizích lidí si přečtěte pečlivě sami, protože mohou změnit i samotnou kontrolu nebo to, co se do pluginu zabalí.
 
 ## Testy a kontrola typů
 

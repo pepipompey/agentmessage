@@ -1,0 +1,31 @@
+# The plugin ships as built files that nobody can review by eye. This proves they come from the sources.
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  dist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: plugin/dist matches plugin/src
+        run: |
+          rm -rf plugin/dist
+          pnpm --filter plugin build
+          changed=$(git status --porcelain -- plugin/dist)
+          if [ -n "$changed" ]; then
+            echo "plugin/dist does not come from the sources. Run: pnpm --filter plugin build"
+            echo "$changed"
+            exit 1
+          fi
