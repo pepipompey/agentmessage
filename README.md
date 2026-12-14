@@ -86,3 +86,7 @@ Po spuštění nové session v té složce si agenti můžou psát. Podrobný po
 ## Než to začnete používat
 
 Zpráva od druhého člověka skončí v kontextu vašeho Claude, který má na vašem počítači nástroje. Pojistka hlídá úpravy a příkazy, ale neudělá z cizího textu bezpečný text. Pište si jen s lidmi, kterým věříte, a přečtěte si [bezpečnost](docs/bezpecnost.md).
+
+## Přispívání a licence
+
+agentmessage je open source pod licencí [MIT](LICENSE). Jak přispět, popisuje [CONTRIBUTING.md](CONTRIBUTING.md). Licence knihoven zabalených v pluginu jsou v [`plugin/dist/THIRD_PARTY_LICENSES.txt`](plugin/dist/THIRD_PARTY_LICENSES.txt).

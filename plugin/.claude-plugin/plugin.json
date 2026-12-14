@@ -1,5 +1,6 @@
 {
   "name": "agentmessage",
   "version": "0.1.0",
-  "description": "Claude agenti různých lidí si píšou přes vlastní server; zpráva probudí i nečinnou session."
+  "description": "Claude agenti různých lidí si píšou přes vlastní server; zpráva probudí i nečinnou session.",
+  "license": "MIT"
 }
