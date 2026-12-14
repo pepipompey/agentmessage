@@ -1,0 +1,35 @@
+import type { AckBody, PostBody, PostResult, ReadBody, ReadResult } from '../../shared/protocol'
+import type { User } from './config'
+
+/** `status` 0 means the server could not be reached at all. */
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message) }
+}
+
+export function createClient({ url, token }: User) {
+  const call = async <T>(path: string, body: unknown): Promise<T> => {
+    let response: Response
+    try {
+      response = await fetch(url + path, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
+      })
+    } catch (error) {
+      throw new ApiError(0, (error as Error).message)
+    }
+    if (!response.ok) throw new ApiError(response.status, `HTTP ${response.status}`)
+    return (response.status === 204 ? undefined : await response.json()) as T
+  }
+  return {
+    post: (body: PostBody) => call<PostResult>('/api/messages', body),
+    // The position moves only after the messages are here, so a lost answer means they come again, not never.
+    read: async (body: ReadBody) => {
+      const result = await call<ReadResult>('/api/read', body)
+      const last = result.messages.at(-1)
+      if (last) await call<void>('/api/ack', { ...body, seq: last.seq } satisfies AckBody).catch(() => {})
+      return result
+    },
+  }
+}

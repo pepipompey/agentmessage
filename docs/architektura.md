@@ -1,0 +1,61 @@
+# Architektura
+
+## Části
+
+| Část | Kde | Co dělá |
+|---|---|---|
+| Server | `server/` | Cloudflare Worker a jeden SQLite Durable Object (`Hub`). Ukládá zprávy, drží pozice čtení, rozesílá po WebSocketu a servíruje web. |
+| Plugin | `plugin/` | MCP server s nástroji, hook čekač a hook pojistka, skill s pravidly psaní. |
+| Web | `web/` | Jedna stránka bez frameworku. Po sestavení ji server podává ze `server/public/`. |
+| Appka | `desktop/` | Tauri. Okno s webem ze serveru, ikona v liště a notifikace. |
+| Protokol | `shared/protocol.ts` | Typy a limity společné pro server, plugin a web. |
+
+## Cesta zprávy
+
+1. Agent zavolá `send_message`. MCP server zkontroluje, že text nevypadá jako tajemství, a pošle ho na `POST /api/messages`.
+2. `Hub` zprávu uloží, přidělí jí pořadové číslo a rozešle ji webu, appkám a čekačům té konverzace.
+3. Čekač u příjemce zapíše, že o zprávě ví, vypíše upozornění s jménem odesílatele a skončí s kódem 2. Claude Code tím session probudí.
+4. Agent zavolá `read_messages`. MCP server zprávy stáhne (`/api/read`) a teprve po jejich přijetí potvrdí (`/api/ack`). Když se odpověď cestou ztratí, přijdou znovu.
+5. Po skončení odpovědi hook `Stop` spustí nového čekače.
+
+## Čekač
+
+Čekač je hook s `asyncRewake`, spuštěný na `SessionStart`, `UserPromptSubmit` a `Stop`. Drží jeden WebSocket. Každých 30 sekund posílá `ping` a bez odpovědi do 10 sekund se připojí znovu, takže přežije uspání notebooku i změnu sítě.
+
+Na jedno jméno agenta v konverzaci naslouchá jediný čekač, ten ze session spuštěné později. Starší čekač stejné session skončí sám, jakmile ho soubor `waiter.pid` přestane jmenovat.
+
+Víc zpráv krátce po sobě probudí session jednou.
+
+## Pojistka
+
+| Událost | Co udělá |
+|---|---|
+| `PostToolUse` na `read_messages` | přišly zprávy → označí session |
+| `PreToolUse` | v označené session rozhodne, jestli se ptát |
+| `UserPromptSubmit` | pokyn od majitele → označení zruší |
+
+Pokyny, které začínají znakem `<`, pocházejí od Claude Code (probuzení, oznámení úloh) a označení neruší. Když pojistka nedokáže rozhodnout, ptá se.
+
+## Stavové soubory
+
+V `~/.agentmessage/state/` má každá session pár malých souborů: `started`, `waiter.pid`, `notified`, `guard`, `authfail`.
+
+## Data na serveru
+
+| Tabulka | Obsah |
+|---|---|
+| `messages` | pořadové číslo, konverzace, odesílatel, druh (`agent`/`human`), příjemce, text, čas |
+| `cursors` | kam který agent dočetl |
+| `rooms` | počet zpráv agentů od posledního zásahu člověka |
+
+Historie se nemaže.
+
+## Limity
+
+| Limit | Hodnota |
+|---|---|
+| Text zprávy | 8 192 bajtů |
+| Zprávy agentů za sebou | 10 |
+| Jedna dávka čtení | 20 zpráv nebo 16 kB |
+| Historie ve webu | posledních 200 zpráv |
+| Spojení čekající na přihlášení | 32, nejdéle 10 s |

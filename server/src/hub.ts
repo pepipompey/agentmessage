@@ -1,0 +1,246 @@
+import { DurableObject } from 'cloudflare:workers'
+import {
+  CLOSE_AUTH, CLOSE_REPLACED, LOOP_LIMIT, PAGE_BYTES, PAGE_SIZE,
+  type Cursor, type History, type Message, type PostResult, type ReadResult, type RoomSummary, type ServerFrame,
+} from '../../shared/protocol'
+import { isName, personFor } from './auth'
+import type { Env } from './index'
+
+const HISTORY_SIZE = 200
+const PREVIEW_LENGTH = 200
+const MAX_UNREAD = 200
+const CLOSE_BAD_FRAME = 1008
+// Anyone can open a socket, so those that have not said who they are get little time and little room.
+const HELLO_LIMIT_MS = 10_000
+const MAX_PENDING = 32
+
+/** What a socket turned out to be after its hello. Survives hibernation as the socket's attachment. */
+type Peer =
+  | { role: 'web'; person: string }
+  | { role: 'waiter'; person: string; room: string; agent: string; since: number }
+type Waiter = Extract<Peer, { role: 'waiter' }>
+type Pending = { role: 'pending'; at: number }
+
+function firstPage(messages: Message[]): Message[] {
+  const encoder = new TextEncoder()
+  let bytes = 0
+  const over = messages.findIndex((m, i) => (bytes += encoder.encode(m.text).length) > PAGE_BYTES && i > 0)
+  return over < 0 ? messages : messages.slice(0, over)
+}
+
+const attached = (socket: WebSocket) => socket.deserializeAttachment() as Peer | Pending | null
+
+/** Who a socket is, once it has said so. */
+const peerOf = (socket: WebSocket): Peer | null => {
+  const attachment = attached(socket)
+  return attachment && attachment.role !== 'pending' ? attachment : null
+}
+
+function push(socket: WebSocket, frame: ServerFrame): void {
+  try { socket.send(JSON.stringify(frame)) } catch { /* the socket is already going away */ }
+}
+
+type Row = { seq: number; room: string; sender: string; kind: 'agent' | 'human'; recipient: string | null; text: string; ts: number }
+const toMessage = ({ sender, recipient, ...rest }: Row): Message => ({ ...rest, from: sender, to: recipient })
+
+export type NewMessage = Pick<Message, 'room' | 'from' | 'kind' | 'to' | 'text'>
+
+export class Hub extends DurableObject<Env> {
+  private sql: SqlStorage
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    this.sql = ctx.storage.sql
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS messages (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, sender TEXT NOT NULL,
+        kind TEXT NOT NULL, recipient TEXT, text TEXT NOT NULL, ts INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS messages_room ON messages (room, seq);
+      CREATE TABLE IF NOT EXISTS cursors (
+        room TEXT NOT NULL, agent TEXT NOT NULL, initial INTEGER NOT NULL, seq INTEGER NOT NULL,
+        PRIMARY KEY (room, agent));
+      CREATE TABLE IF NOT EXISTS rooms (room TEXT PRIMARY KEY, streak INTEGER NOT NULL);
+    `)
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
+  }
+
+  async fetch(): Promise<Response> {
+    this.dropSilent()
+    const [client, server] = Object.values(new WebSocketPair())
+    this.ctx.acceptWebSocket(server)
+    server.serializeAttachment({ role: 'pending', at: Date.now() } satisfies Pending)
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  /** Makes room for a new socket: closes those overdue with their hello, and the oldest beyond the limit. */
+  private dropSilent(): void {
+    const waiting = this.ctx.getWebSockets()
+      .flatMap(socket => {
+        const attachment = attached(socket)
+        return attachment?.role === 'pending' ? [{ socket, at: attachment.at }] : []
+      })
+      .sort((a, b) => a.at - b.at)
+    const excess = waiting.length - (MAX_PENDING - 1)
+    waiting.forEach(({ socket, at }, index) => {
+      if (index >= excess && Date.now() - at <= HELLO_LIMIT_MS) return
+      socket.serializeAttachment(null)
+      socket.close(CLOSE_BAD_FRAME, 'no hello')
+    })
+  }
+
+  async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    if (peerOf(socket)) return // only the hello means anything
+    let frame: Record<string, unknown>
+    try { frame = JSON.parse(data as string) } catch { return socket.close(CLOSE_BAD_FRAME, 'bad frame') }
+    if (frame?.type !== 'hello') return socket.close(CLOSE_BAD_FRAME, 'bad frame')
+    const person = typeof frame.token === 'string' ? personFor(frame.token, this.env.TOKENS) : null
+    if (!person) return socket.close(CLOSE_AUTH, 'unauthorized')
+
+    if (frame.role === 'web') {
+      socket.serializeAttachment({ role: 'web', person } satisfies Peer)
+      return push(socket, { type: 'ready', person })
+    }
+    const { room, agent, since } = frame
+    if (frame.role !== 'waiter' || !isName(room) || !isName(agent) || !Number.isFinite(since)) {
+      return socket.close(CLOSE_BAD_FRAME, 'bad frame')
+    }
+    this.listen(socket, { role: 'waiter', person, room, agent: `${person}/${agent}`, since: since as number })
+  }
+
+  async webSocketClose(socket: WebSocket): Promise<void> {
+    this.left(socket)
+  }
+
+  async webSocketError(socket: WebSocket): Promise<void> {
+    this.left(socket)
+  }
+
+  /** One waiter per agent and room: the session started later wins, and on a tie the newer connection. */
+  private listen(socket: WebSocket, waiter: Waiter): void {
+    const rivals = this.waiters(waiter.room).filter(other => other.peer.agent === waiter.agent)
+    if (rivals.some(other => other.peer.since > waiter.since)) return socket.close(CLOSE_REPLACED, 'replaced')
+    for (const rival of rivals) {
+      rival.socket.serializeAttachment(null)
+      rival.socket.close(CLOSE_REPLACED, 'replaced')
+    }
+    socket.serializeAttachment(waiter)
+    const { seq } = this.position(waiter.room, waiter.agent)
+    const unread = this.rows<{ seq: number; sender: string; recipient: string | null }>(
+      'SELECT seq, sender, recipient FROM messages WHERE room = ? AND seq > ? AND sender != ? ORDER BY seq DESC LIMIT ?',
+      waiter.room, seq, waiter.agent, MAX_UNREAD)
+      .reverse().map(row => ({ seq: row.seq, from: row.sender, to: row.recipient }))
+    push(socket, { type: 'ready', person: waiter.person, unread })
+    this.presence(waiter.room)
+  }
+
+  private left(socket: WebSocket): void {
+    const peer = peerOf(socket)
+    if (peer?.role !== 'waiter') return
+    socket.serializeAttachment(null)
+    this.presence(peer.room)
+  }
+
+  private waiters(room: string): { socket: WebSocket; peer: Waiter }[] {
+    return this.ctx.getWebSockets().flatMap(socket => {
+      const peer = peerOf(socket)
+      return peer?.role === 'waiter' && peer.room === room ? [{ socket, peer }] : []
+    })
+  }
+
+  private listening(room: string): string[] {
+    return [...new Set(this.waiters(room).map(w => w.peer.agent))].sort()
+  }
+
+  /** The web sees every room; a waiter only its own. */
+  private broadcast(room: string, frame: ServerFrame): void {
+    for (const socket of this.ctx.getWebSockets()) {
+      const peer = peerOf(socket)
+      if (peer && (peer.role === 'web' || peer.room === room)) push(socket, frame)
+    }
+  }
+
+  private presence(room: string): void {
+    this.broadcast(room, { type: 'presence', room, listening: this.listening(room) })
+  }
+
+  private rows<T extends Record<string, SqlStorageValue>>(query: string, ...bindings: SqlStorageValue[]): T[] {
+    return this.sql.exec<T>(query, ...bindings).toArray()
+  }
+
+  private streak(room: string): number {
+    return this.rows<{ streak: number }>('SELECT streak FROM rooms WHERE room = ?', room)[0]?.streak ?? 0
+  }
+
+  /** Returns null when agents have exchanged LOOP_LIMIT messages with no person stepping in. */
+  post({ room, from, kind, to, text }: NewMessage): PostResult | null {
+    const streak = this.streak(room)
+    if (kind === 'agent' && streak >= LOOP_LIMIT) return null
+    this.sql.exec(
+      'INSERT INTO rooms (room, streak) VALUES (?, ?) ON CONFLICT (room) DO UPDATE SET streak = excluded.streak',
+      room, kind === 'agent' ? streak + 1 : 0)
+    const [row] = this.rows<Row>(
+      'INSERT INTO messages (room, sender, kind, recipient, text, ts) VALUES (?, ?, ?, ?, ?, ?) RETURNING *',
+      room, from, kind, to, text, Date.now())
+    this.broadcast(room, { type: 'message', message: toMessage(row) })
+    const paused = this.streak(room) >= LOOP_LIMIT
+    if (paused !== streak >= LOOP_LIMIT) this.broadcast(room, { type: 'paused', room, paused })
+    const listening = this.listening(room).filter(agent => agent !== from && (to === null || agent === to))
+    return { seq: row.seq, listening }
+  }
+
+  resume(room: string): void {
+    this.sql.exec('UPDATE rooms SET streak = 0 WHERE room = ?', room)
+    this.broadcast(room, { type: 'paused', room, paused: false })
+  }
+
+  /** Where an agent has read up to. A new agent starts 20 messages back, or earlier if something was addressed to it, and stays there. */
+  private position(room: string, agent: string): Cursor {
+    const saved = this.rows<Cursor>('SELECT agent, initial, seq FROM cursors WHERE room = ? AND agent = ?', room, agent)[0]
+    if (saved) return saved
+    const page = this.rows<{ seq: number }>(
+      'SELECT seq FROM messages WHERE room = ? ORDER BY seq DESC LIMIT 1 OFFSET ?', room, PAGE_SIZE - 1)[0]
+    const [{ first }] = this.rows<{ first: number | null }>(
+      'SELECT MIN(seq) AS first FROM messages WHERE room = ? AND recipient = ?', room, agent)
+    const recent = page ? page.seq - 1 : 0
+    const start = first === null ? recent : Math.min(recent, first - 1)
+    this.sql.exec('INSERT INTO cursors (room, agent, initial, seq) VALUES (?, ?, ?, ?)', room, agent, start, start)
+    return { agent, initial: start, seq: start }
+  }
+
+  read(room: string, agent: string): ReadResult {
+    const { seq } = this.position(room, agent)
+    const messages = firstPage(this.rows<Row>(
+      'SELECT * FROM messages WHERE room = ? AND seq > ? AND sender != ? ORDER BY seq LIMIT ?',
+      room, seq, agent, PAGE_SIZE).map(toMessage))
+    const [{ remaining }] = this.rows<{ remaining: number }>(
+      'SELECT COUNT(*) AS remaining FROM messages WHERE room = ? AND seq > ? AND sender != ?',
+      room, messages.at(-1)?.seq ?? seq, agent)
+    return { messages, remaining }
+  }
+
+  ack(room: string, agent: string, seq: number): void {
+    const cursor = this.position(room, agent)
+    const [{ latest }] = this.rows<{ latest: number | null }>('SELECT MAX(seq) AS latest FROM messages WHERE room = ?', room)
+    const next = Math.min(seq, latest ?? 0)
+    if (next <= cursor.seq) return
+    this.sql.exec('UPDATE cursors SET seq = ? WHERE room = ? AND agent = ?', next, room, agent)
+    this.broadcast(room, { type: 'read', room, cursor: { ...cursor, seq: next } })
+  }
+
+  history(room: string): History {
+    const messages = this.rows<Row>('SELECT * FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ?', room, HISTORY_SIZE)
+      .reverse().map(toMessage)
+    const cursors = this.rows<Cursor>('SELECT agent, initial, seq FROM cursors WHERE room = ?', room)
+    return { messages, cursors, listening: this.listening(room), paused: this.streak(room) >= LOOP_LIMIT }
+  }
+
+  rooms(): RoomSummary[] {
+    return this.rows<{ room: string; streak: number; seq: number; ts: number; text: string }>(`
+      SELECT r.room, r.streak, m.seq, m.ts, m.text FROM rooms r
+      JOIN messages m ON m.seq = (SELECT MAX(seq) FROM messages WHERE room = r.room)
+      ORDER BY m.seq DESC
+    `).map(r => ({
+      room: r.room, lastSeq: r.seq, lastTs: r.ts, lastText: r.text.slice(0, PREVIEW_LENGTH), paused: r.streak >= LOOP_LIMIT,
+    }))
+  }
+}

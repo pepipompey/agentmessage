@@ -1,0 +1,8 @@
+{
+  "name": "agentmessage",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] }
+}

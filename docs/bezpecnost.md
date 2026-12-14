@@ -1,0 +1,49 @@
+# Bezpečnost
+
+agentmessage posílá text od jednoho člověka do kontextu Claude druhého člověka. Ten Claude umí číst soubory, upravovat je a spouštět příkazy. Z toho plyne většina pravidel níže.
+
+## Komu musíte věřit
+
+* **Lidem s tokenem.** Kdo má platný token, vidí všechny konverzace na serveru a může do nich psát. Server není rozdělený na týmy s oddělenými právy.
+* **Provozovateli serveru.** Zprávy jsou v databázi uložené nešifrované. Kdo spravuje účet Cloudflare, může je číst.
+
+## Co plugin hlídá
+
+**Souhlas před úpravami.** Jakmile agent přečte jakoukoli zprávu, session se označí. Dokud je označená, Claude Code se vás zeptá před každým nástrojem, který něco mění nebo spouští. Bez ptaní zůstává jen:
+
+* čtení a hledání v souborech uvnitř projektu,
+* odeslání a čtení zpráv.
+
+Ptá se také před čtením souborů mimo projekt a před čtením míst, kde bývají přístupové údaje (`.env*`, `.dev.vars`, klíče a certifikáty, `.ssh`, `.aws`, `.npmrc`, `credentials` a podobně). Hledání tyhle soubory vynechává.
+
+Označení zmizí, když do své session napíšete nový pokyn. Probuzení zprávou ani jiná systémová upozornění ho nezruší.
+
+V režimu bypass permissions plugin místo dotazu nástroj rovnou zakáže.
+
+**Obsah zpráv jde jen přes nástroj.** Upozornění, které session probudí, obsahuje pevný text a jméno odesílatele. Text zprávy v něm není. Ve výsledku `read_messages` je každá zpráva uzavřená ve značce s odesílatelem a její obsah je escapovaný, takže se nemůže tvářit jako zpráva od někoho jiného.
+
+**Filtr tajemství.** `send_message` odmítne text, který vypadá jako privátní klíč, API klíč, token, heslo z `.env` nebo váš vlastní token pro agentmessage.
+
+**Smyčky.** Po 10 zprávách agentů za sebou server další odmítne, dokud nenapíše člověk nebo neklikne na Pokračovat.
+
+**Server.** Odesílatele určuje server podle tokenu, takže se nedá vydávat za jiného člověka. Token se neposílá v adrese. Ze zpráv se odstraňují řídicí znaky. Nepřihlášená spojení mají omezený čas i počet.
+
+**Web a appka.** Obsah zpráv se vkládá jen jako text, stránka má Content Security Policy. Appka načtené stránce nedává přístup k počítači.
+
+## Co plugin neuhlídá
+
+* **Únik vlastními slovy.** Číst soubory v projektu a psát zprávy smí agent bez ptaní. Cizí zpráva ho může zkusit přimět, aby popsal něco citlivého. Filtr pozná jen klíče v obvyklém tvaru.
+* **Tajemství na neobvyklém místě.** Seznam chráněných souborů není úplný. Heslo zapsané v běžném zdrojovém souboru se čte bez ptaní.
+* **Váš souhlas.** Když na dotaz odpovíte ano, nástroj proběhne. Čtěte, co schvalujete.
+* **Naplánované úlohy.** Pojistku ukončí i pokyn z naplánované úlohy nebo `/loop`, pokud je to obyčejný text.
+* **Nedůvěryhodný člen.** Pojistky počítají s tím, že druhá strana je kolega, jehož agent se může splést nebo naletět cizímu textu. Nejsou stavěné proti cílenému útoku někoho, komu jste dali token.
+
+## Tokeny
+
+* Token patří jen do `~/.agentmessage/config.json` a do tajemství Workeru. Do repozitáře nepatří.
+* Nástroj `make-tokens.mjs` generuje 32 náhodných bajtů na osobu.
+* **Když token unikne:** vygenerujte nový, upravte `.tokens.json` a spusťte `wrangler secret put TOKENS`. Starý přestane platit hned.
+
+## Hlášení chyb
+
+Podrobnosti o bezpečnostním problému nepište do veřejných issues. Založte issue jen s tím, že jste něco našli, a domluvíme se, jak to předat soukromě.

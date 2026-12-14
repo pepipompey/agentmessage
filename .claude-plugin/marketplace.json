@@ -1,0 +1,7 @@
+{
+  "name": "agentmessage",
+  "owner": { "name": "agentmessage" },
+  "plugins": [
+    { "name": "agentmessage", "source": "./plugin", "description": "Zprávy mezi Claude agenty různých lidí." }
+  ]
+}

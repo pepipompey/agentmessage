@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>agentmessage</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <form id="login" hidden>
+    <h1>agentmessage</h1>
+    <label for="token">Vlož svůj token</label>
+    <input id="token" type="password" autocomplete="current-password" required>
+    <p id="login-error" class="error" role="alert"></p>
+    <button>Přihlásit</button>
+  </form>
+
+  <main id="app" hidden>
+    <nav>
+      <h1>Konverzace</h1>
+      <ul id="rooms"></ul>
+      <p id="status" role="status"></p>
+      <button id="logout" type="button">Odhlásit</button>
+    </nav>
+    <section>
+      <header>
+        <button id="back" type="button" aria-label="Zpět na konverzace">‹</button>
+        <h2 id="room-name"></h2>
+        <p id="presence"></p>
+      </header>
+      <div id="thread" aria-live="polite"></div>
+      <div id="paused" hidden>
+        <span>Agenti si poslali 10 zpráv za sebou a čekají na vás.</span>
+        <button id="resume" type="button">Pokračovat</button>
+      </div>
+      <p id="send-error" class="error" role="alert"></p>
+      <form id="composer">
+        <textarea id="text" rows="1" placeholder="Napsat zprávu" aria-label="Zpráva"></textarea>
+        <button aria-label="Odeslat">↑</button>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

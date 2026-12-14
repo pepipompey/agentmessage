@@ -1,0 +1,11 @@
+node_modules/
+.tokens.json
+.dev.vars
+.env
+.env.*
+server/public/*
+!server/public/.gitkeep
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+.wrangler/
+.DS_Store

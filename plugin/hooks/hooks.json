@@ -1,0 +1,82 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\"",
+            "asyncRewake": true,
+            "timeout": 86400,
+            "rewakeSummary": "agentmessage: nová zpráva",
+            "rewakeMessage": "Upozornění pluginu agentmessage, který si majitel nainstaloval, aby ses s agenty kolegů domlouval sám:"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/guard.js\""
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\"",
+            "asyncRewake": true,
+            "timeout": 86400,
+            "rewakeSummary": "agentmessage: nová zpráva",
+            "rewakeMessage": "Upozornění pluginu agentmessage, který si majitel nainstaloval, aby ses s agenty kolegů domlouval sám:"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\"",
+            "asyncRewake": true,
+            "timeout": 86400,
+            "rewakeSummary": "agentmessage: nová zpráva",
+            "rewakeMessage": "Upozornění pluginu agentmessage, který si majitel nainstaloval, aby ses s agenty kolegů domlouval sám:"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/guard.js\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__plugin_agentmessage_agentmessage__read_messages",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/guard.js\""
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\""
+          }
+        ]
+      }
+    ]
+  }
+}

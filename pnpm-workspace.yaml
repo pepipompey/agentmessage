@@ -1,0 +1,9 @@
+packages:
+  - server
+  - plugin
+  - web
+  - desktop
+allowBuilds:
+  esbuild: true
+  workerd: true
+  sharp: false

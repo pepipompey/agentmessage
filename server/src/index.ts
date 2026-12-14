@@ -1,0 +1,73 @@
+import { MAX_TEXT_BYTES } from '../../shared/protocol'
+import { isAgentName, isName, personFor } from './auth'
+import type { Hub } from './hub'
+
+export { Hub } from './hub'
+
+export interface Env {
+  HUB: DurableObjectNamespace<Hub>
+  TOKENS: string
+}
+
+const fail = (status: number, error: string) => Response.json({ error }, { status })
+// Control characters can drive the reader's terminal, and bidi overrides show text other than what it says.
+const UNPRINTABLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g
+const badRequest = () => fail(400, 'bad_request')
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url)
+    // The token travels in the first WebSocket frame, never in the URL, so this route has no header check.
+    if (url.pathname === '/api/ws') {
+      return request.headers.get('upgrade') === 'websocket' ? env.HUB.getByName('hub').fetch(request) : fail(426, 'upgrade_required')
+    }
+    const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? ''
+    const person = personFor(token, env.TOKENS)
+    if (!person) return fail(401, 'unauthorized')
+
+    const hub = env.HUB.getByName('hub')
+    const route = `${request.method} ${url.pathname}`
+
+    if (route === 'GET /api/rooms') return Response.json(await hub.rooms())
+    if (route === 'GET /api/messages') {
+      const room = url.searchParams.get('room')
+      return isName(room) ? Response.json(await hub.history(room)) : badRequest()
+    }
+    if (!['POST /api/messages', 'POST /api/read', 'POST /api/ack', 'POST /api/continue'].includes(route)) return fail(404, 'not_found')
+
+    const body = await request.json<Record<string, unknown> | null>().catch(() => null)
+    const room = body?.room
+    if (!body || !isName(room)) return badRequest()
+
+    if (route === 'POST /api/continue') {
+      await hub.resume(room)
+      return new Response(null, { status: 204 })
+    }
+
+    const { agent, to, text } = body
+    if (agent !== undefined && !isName(agent)) return badRequest()
+
+    if (route === 'POST /api/read') {
+      return agent === undefined ? badRequest() : Response.json(await hub.read(room, `${person}/${agent}`))
+    }
+    if (route === 'POST /api/ack') {
+      const { seq } = body
+      if (agent === undefined || !Number.isSafeInteger(seq) || (seq as number) < 0) return badRequest()
+      await hub.ack(room, `${person}/${agent}`, seq as number)
+      return new Response(null, { status: 204 })
+    }
+
+    const clean = typeof text === 'string' ? text.replace(UNPRINTABLE, '') : ''
+    if (!clean.trim()) return badRequest()
+    if (to !== undefined && !isAgentName(to)) return badRequest()
+    if (new TextEncoder().encode(clean).length > MAX_TEXT_BYTES) return fail(413, 'too_long')
+    const result = await hub.post({
+      room,
+      from: agent === undefined ? person : `${person}/${agent}`,
+      kind: agent === undefined ? 'human' : 'agent',
+      to: to ?? null,
+      text: clean,
+    })
+    return result ? Response.json(result) : fail(429, 'loop_limit')
+  },
+}

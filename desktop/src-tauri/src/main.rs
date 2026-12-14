@@ -1,0 +1,132 @@
+// The web page in a window of its own, plus notifications. The page itself is served by the server, unchanged.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod listen;
+mod watch;
+
+use std::time::{Duration, Instant};
+use std::{env, fs, path::PathBuf, thread};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
+
+fn load_config() -> Option<watch::Config> {
+    let folder = env::var_os("AGENTMESSAGE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|home| home.join(".agentmessage")))?;
+    watch::parse_config(&fs::read_to_string(folder.join("config.json")).ok()?)
+}
+
+fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn open_window(app: &AppHandle) -> tauri::Result<()> {
+    let config = load_config();
+    let page = config
+        .as_ref()
+        .and_then(|config| config.url.parse().ok())
+        .map(WebviewUrl::External)
+        .unwrap_or_else(|| WebviewUrl::App("index.html".into()));
+    let mut window = WebviewWindowBuilder::new(app, "main", page)
+        .title("agentmessage")
+        .inner_size(1000.0, 700.0)
+        .min_inner_size(360.0, 480.0);
+    if let Some(config) = &config {
+        window = window.initialization_script(watch::login_script(config));
+    }
+    window.build()?;
+    Ok(())
+}
+
+fn add_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Otevřít", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Ukončit", true, None::<&str>)?;
+    TrayIconBuilder::new()
+        .icon(app.default_window_icon().expect("bundled icon").clone())
+        .tooltip("agentmessage")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => show(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+fn notify(app: &AppHandle, note: watch::Note) {
+    // Someone looking at the conversation needs no notification about it.
+    let watching = app
+        .get_webview_window("main")
+        .is_some_and(|window| window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false));
+    if cfg!(debug_assertions) {
+        eprintln!("note (shown: {}): {}", !watching, note.title);
+    }
+    if watching {
+        return;
+    }
+    if let Err(error) = app.notification().builder().title(note.title).body(note.body).show() {
+        eprintln!("notification failed: {error}");
+    }
+}
+
+fn keep_listening(app: AppHandle) {
+    thread::spawn(move || {
+        let mut wait = Duration::from_secs(1);
+        loop {
+            let Some(config) = load_config() else {
+                thread::sleep(Duration::from_secs(5));
+                continue;
+            };
+            let started = Instant::now();
+            let end = listen::session(&config, listen::TIMING, |note| notify(&app, note));
+            // A connection that held for a while was fine: start over with a short wait.
+            if started.elapsed() > Duration::from_secs(60) {
+                wait = Duration::from_secs(1);
+            }
+            thread::sleep(if end == listen::End::Refused { Duration::from_secs(60) } else { wait });
+            wait = (wait * 2).min(Duration::from_secs(30));
+        }
+    });
+}
+
+fn main() {
+    tauri::Builder::default()
+        // First, so that starting the app again only brings the running one forward.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            open_window(app.handle())?;
+            add_tray(app.handle())?;
+            keep_listening(app.handle().clone());
+            Ok(())
+        })
+        // Closing the window leaves the app in the tray, still notifying.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to start agentmessage")
+        .run(|_app, _event| {
+            // A click on the Dock icon.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show(_app);
+            }
+        });
+}
