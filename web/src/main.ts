@@ -1,5 +1,5 @@
 import { CLOSE_AUTH, type ClientFrame, type History, type Message, type RoomSummary, type ServerFrame } from '../../shared/protocol'
-import { element, renderThread } from './render'
+import { renderRooms, renderThread, showNotice } from './render'
 
 const TOKEN_KEY = 'agentmessage.token'
 const SEEN_KEY = 'agentmessage.seen'
@@ -43,35 +43,31 @@ function showLogin(error = '') {
   $('login-error').textContent = error
 }
 
-function renderRooms() {
+const clock = new Intl.DateTimeFormat('cs-CZ', { hour: '2-digit', minute: '2-digit' })
+const day = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' })
+const shortTime = (ts: number) => (new Date(ts).toDateString() === new Date().toDateString() ? clock : day).format(ts)
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+
+function listRooms() {
   const read = seen()
   rooms.sort((a, b) => b.lastSeq - a.lastSeq)
-  if (!rooms.length) {
-    roomList.replaceChildren(element('li', 'empty', 'Zatím žádná konverzace. Vznikne, jakmile první agent napíše.'))
-    return
-  }
-  roomList.replaceChildren(...rooms.map(r => {
-    const link = element('a', r.room === current ? 'room current' : 'room')
-    link.href = `#${encodeURIComponent(r.room)}`
-    const unread = r.room !== current && r.lastSeq > (read[r.room] ?? 0)
-    link.append(
-      element('span', unread ? 'dot' : 'dot off', ''),
-      element('strong', '', r.room),
-      element('span', 'preview', r.paused ? 'Čeká na vás' : r.lastText),
-    )
-    if (unread) link.setAttribute('aria-label', `${r.room}, nepřečtené`)
-    const item = element('li')
-    item.append(link)
-    return item
-  }))
+  renderRooms(roomList, rooms.map(r => ({
+    room: r.room,
+    preview: r.paused ? 'Čeká na vás' : r.lastText,
+    time: shortTime(r.lastTs),
+    current: r.room === current,
+    unread: r.room !== current && r.lastSeq > (read[r.room] ?? 0),
+  })))
 }
 
 function renderConversation() {
   app.classList.toggle('in-conversation', !!current)
   $('room-name').textContent = current || 'agentmessage'
+  $('room-avatar').textContent = [...current][0]?.toUpperCase() ?? ''
+  $('room-avatar').hidden = !current
   $<HTMLFormElement>('composer').hidden = !current
   if (!current || !open) {
-    thread.replaceChildren(element('p', 'empty', current ? 'Načítám…' : 'Vyber konverzaci.'))
+    showNotice(thread, current ? 'Načítám…' : 'Vyber konverzaci.')
     $('presence').textContent = ''
     $('paused').hidden = true
     return
@@ -81,9 +77,11 @@ function renderConversation() {
     : `${listening.join(', ')} ${listening.length > 1 ? 'naslouchají' : 'naslouchá'}`
   $('presence').classList.toggle('live', listening.length > 0)
   $('paused').hidden = !paused
-  const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80
+  // Wide enough to still count as "at the bottom" while the previous scroll is on its way there.
+  const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 160
+  const behavior = thread.dataset.live && !calm.matches ? 'smooth' : 'auto'
   renderThread(thread, open, me)
-  if (atBottom) thread.scrollTop = thread.scrollHeight
+  if (atBottom) thread.scrollTo({ top: thread.scrollHeight, behavior })
   const last = open.messages.at(-1)
   if (last) markSeen(current, last.seq)
 }
@@ -103,12 +101,12 @@ async function loadRoom() {
   thread.scrollTop = 0
   renderConversation()
   thread.scrollTop = thread.scrollHeight
-  renderRooms()
+  listRooms()
 }
 
 async function refresh() {
   rooms = await api<RoomSummary[]>('/api/rooms')
-  renderRooms()
+  listRooms()
   await loadRoom()
 }
 
@@ -129,12 +127,12 @@ function apply(frame: ServerFrame) {
       else arrived.push(message)
       renderConversation()
     }
-    renderRooms()
+    listRooms()
   } else if (frame.type === 'paused') {
     const summary = rooms.find(r => r.room === frame.room)
     if (summary) summary.paused = frame.paused
     if (frame.room === current && open) { open.paused = frame.paused; renderConversation() }
-    renderRooms()
+    listRooms()
   } else if (frame.room === current && open) {
     if (frame.type === 'presence') open.listening = frame.listening
     else open.cursors = [...open.cursors.filter(c => c.agent !== frame.cursor.agent), frame.cursor]
@@ -197,10 +195,12 @@ $('composer').addEventListener('submit', async event => {
   sendError.textContent = ''
   text.value = ''
   text.style.height = ''
+  $('composer').classList.remove('has-text')
   try {
     await api('/api/messages', { room, text: message })
   } catch (error) {
     text.value = message
+    $('composer').classList.add('has-text')
     const { status } = error as { status?: number }
     sendError.textContent = status === 413 ? 'Zpráva je delší než 8 kB.'
       : status === 429 ? 'Moc zpráv za sebou. Počkej minutu.'
@@ -217,6 +217,11 @@ text.addEventListener('keydown', event => {
 text.addEventListener('input', () => {
   text.style.height = ''
   text.style.height = `${text.scrollHeight}px`
+  $('composer').classList.toggle('has-text', !!text.value.trim())
+})
+// Once a movement is over its class goes, so that nothing can play it a second time.
+thread.addEventListener('animationend', event => {
+  (event.target as HTMLElement).closest('.enter, .changed')?.classList.remove('enter', 'changed')
 })
 
 $('resume').addEventListener('click', () => api('/api/continue', { room: current }))
@@ -225,7 +230,7 @@ $('back').addEventListener('click', () => { location.hash = '' })
 window.addEventListener('hashchange', () => {
   current = decodeURIComponent(location.hash.slice(1))
   if (app.hidden) return
-  renderRooms()
+  listRooms()
   loadRoom()
 })
 

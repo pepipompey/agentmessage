@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest'
 import type { History, Message } from '../../shared/protocol'
-import { renderThread } from '../src/render'
+import { renderRooms, renderThread, showNotice } from '../src/render'
 
 const m = (more: Partial<Message> = {}): Message =>
   ({ seq: 1, room: 'r', from: 'petr/eshop', kind: 'agent', to: null, text: 'ahoj', ts: Date.UTC(2026, 11, 14, 10), ...more })
@@ -47,4 +47,67 @@ it('marks the time when the conversation resumes after a pause', () => {
 
 it('invites to write when there is nothing yet', () => {
   expect(thread(history([])).textContent).toContain('Zatím žádné zprávy')
+})
+
+const rows = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.row')]
+const entering = (el: HTMLElement) => rows(el).map(r => r.classList.contains('enter'))
+
+it('animates only what arrived since the last render, and keeps what is already drawn', () => {
+  const el = document.createElement('div')
+  renderThread(el, history([m({ seq: 1 })]), 'anna')
+  expect(entering(el)).toEqual([false])
+  const [first] = rows(el)
+  renderThread(el, history([m({ seq: 1 }), m({ seq: 2 })]), 'anna')
+  expect(entering(el)).toEqual([false, true])
+  expect(rows(el)[0]).toBe(first)
+  expect(first.classList.contains('last')).toBe(false)
+  const second = rows(el)[1]
+  // Another update while it is still moving must not restart or cut off the movement.
+  renderThread(el, history([m({ seq: 1 }), m({ seq: 2 })]), 'anna')
+  expect(rows(el)[1]).toBe(second)
+  expect(second.classList.contains('enter')).toBe(true)
+})
+
+it('turns delivered into read in place', () => {
+  const el = document.createElement('div')
+  const mine = [m({ seq: 1, from: 'anna/a' })]
+  renderThread(el, history(mine), 'anna')
+  const receipt = el.querySelector('.receipt')!
+  renderThread(el, history(mine, [{ agent: 'petr/b', initial: 0, seq: 1 }]), 'anna')
+  expect(el.querySelector('.receipt')).toBe(receipt)
+  expect([receipt.textContent, receipt.classList.contains('changed')]).toEqual(['Přečteno', true])
+})
+
+it('shows a conversation without animating it, but animates the first message of an empty one', () => {
+  const el = document.createElement('div')
+  renderThread(el, history([]), 'anna')
+  renderThread(el, history([m({ seq: 1 })]), 'anna')
+  expect(entering(el)).toEqual([true])
+  showNotice(el, 'Načítám…')
+  expect(el.textContent).toBe('Načítám…')
+  renderThread(el, history([m({ seq: 1 }), m({ seq: 2 })]), 'anna')
+  expect(entering(el)).toEqual([false, false])
+})
+
+const room = (name: string, more = {}) => ({ room: name, preview: 'ahoj', time: '10:00', current: false, unread: false, ...more })
+
+it('moves a conversation up without drawing it anew', () => {
+  const list = document.createElement('ul')
+  renderRooms(list, [room('eshop'), room('web')])
+  const web = list.children[1]
+  renderRooms(list, [room('web', { unread: true, preview: 'nové' }), room('eshop')])
+  expect(list.children[0]).toBe(web)
+  expect(web.querySelector('.dot')!.classList.contains('off')).toBe(false)
+  expect(web.querySelector('.preview')!.textContent).toBe('nové')
+  renderRooms(list, [room('eshop')])
+  expect(list.children).toHaveLength(1)
+})
+
+it('gives each conversation a letter and a time, as text', () => {
+  const list = document.createElement('ul')
+  renderRooms(list, [room('<b>', { preview: '<img src=x>', current: true })])
+  expect(list.querySelector('img, b')).toBeNull()
+  expect(list.querySelector('.avatar')!.textContent).toBe('<')
+  expect(list.querySelector('time')!.textContent).toBe('10:00')
+  expect(list.querySelector('a')!.getAttribute('href')).toBe('#%3Cb%3E')
 })

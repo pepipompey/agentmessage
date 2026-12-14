@@ -1,11 +1,14 @@
 :root {
   --bg: #fff; --side: #f6f6f6; --line: #e3e3e6; --text: #000; --muted: #6c6c70;
-  --mine: #0a7cff; --theirs: #e9e9eb; --live: #34c759; --danger: #c6251c;
+  --mine: #0a7cff; --theirs: #e9e9eb; --live: #34c759; --danger: #c6251c; --hover: rgba(0, 0, 0, .05);
+  /* A spring that overshoots a little, and the curve iOS uses for sliding screens. */
+  --spring: cubic-bezier(.2, .9, .25, 1.25);
+  --glide: cubic-bezier(.32, .72, 0, 1);
   font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   color: var(--text); background: var(--bg);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #000; --side: #1c1c1e; --line: #38383a; --text: #fff; --muted: #98989f; --theirs: #262628; --danger: #ff6961; }
+  :root { --bg: #000; --side: #1c1c1e; --line: #38383a; --text: #fff; --muted: #98989f; --theirs: #262628; --danger: #ff6961; --hover: rgba(255, 255, 255, .07); }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -13,47 +16,64 @@ html, body { height: 100%; margin: 0; }
 h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 button, input, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; border: 0; background: none; color: var(--mine); padding: 6px 10px; }
+button { cursor: pointer; border: 0; background: none; color: var(--mine); padding: 6px 10px; transition: transform .25s var(--spring), opacity .2s; }
+button:active { transform: scale(.9); }
 :focus-visible { outline: 2px solid var(--mine); outline-offset: 2px; }
 .error { color: var(--danger); font-size: 13px; }
 .error:empty { display: none; }
 .empty { margin: auto; padding: 24px; color: var(--muted); text-align: center; max-width: 32ch; }
 
-#login { height: 100%; max-width: 320px; margin: auto; padding: 24px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+#login { height: 100%; max-width: 320px; margin: auto; padding: 24px; display: flex; flex-direction: column; justify-content: center; gap: 10px; animation: rise .5s var(--glide) both; }
 #login h1 { font-size: 28px; margin-bottom: 12px; }
 #login input { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 #login button { background: var(--mine); color: #fff; border-radius: 10px; padding: 10px; font-weight: 600; }
 
-#app { display: grid; grid-template-columns: 300px 1fr; height: 100dvh; }
+#app { display: grid; grid-template-columns: 320px 1fr; grid-template-rows: 100%; height: 100dvh; }
 nav { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--line); }
-nav h1 { font-size: 22px; padding: 16px 16px 10px; }
-#rooms { flex: 1; overflow-y: auto; padding: 0 8px; }
-.room { display: grid; grid-template-columns: 14px 1fr; align-items: center; padding: 9px 8px; border-radius: 10px; color: inherit; text-decoration: none; }
+nav h1 { font-size: 28px; padding: 18px 18px 10px; }
+#rooms { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0 8px; }
+.room {
+  display: grid; grid-template-columns: 14px 44px minmax(0, 1fr) auto; grid-template-areas: 'dot avatar name time' 'dot avatar preview preview';
+  column-gap: 8px; align-items: center; padding: 9px 10px 9px 6px; border-radius: 12px; color: inherit; text-decoration: none;
+  transition: background-color .2s, transform .25s var(--spring);
+}
+.room:hover { background: var(--hover); }
+.room:active { transform: scale(.98); }
 .room.current { background: var(--mine); color: #fff; }
-.room .preview { grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 13px; }
-.room.current .preview { color: #fff; }
-.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mine); }
-.dot.off { visibility: hidden; }
-#status { padding: 0 16px; font-size: 13px; color: var(--muted); }
-#logout { align-self: flex-start; margin: 8px 6px; font-size: 13px; }
+.room .avatar { grid-area: avatar; width: 44px; height: 44px; font-size: 19px; }
+.room strong { grid-area: name; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.room time { grid-area: time; font-size: 12px; color: var(--muted); }
+.room .preview { grid-area: preview; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.room.current time, .room.current .preview { color: rgba(255, 255, 255, .85); }
+.avatar { display: grid; place-items: center; flex: none; border-radius: 50%; background: linear-gradient(#aab0bd, #848a97); color: #fff; font-weight: 600; }
+.dot { grid-area: dot; width: 10px; height: 10px; border-radius: 50%; background: var(--mine); transition: transform .4s var(--spring), opacity .2s; }
+.dot.off { transform: scale(0); opacity: 0; }
+#status { padding: 0 18px; font-size: 13px; color: var(--muted); }
+#logout { align-self: flex-start; margin: 8px 8px; font-size: 13px; }
 
-section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-header { display: grid; justify-items: center; padding: 10px 48px; border-bottom: 1px solid var(--line); position: relative; }
-header h2 { font-size: 15px; }
-#presence { font-size: 12px; color: var(--muted); text-align: center; }
-#presence.live::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--live); }
-#back { display: none; position: absolute; left: 6px; top: 8px; font-size: 28px; line-height: 1; }
+section { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+/* Messages scroll underneath a frosted bar. */
+header {
+  position: absolute; z-index: 1; inset: 0 0 auto; height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0 48px; border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+}
+header .avatar { width: 34px; height: 34px; font-size: 15px; margin-bottom: 3px; }
+header h2 { font-size: 13px; }
+#presence { font-size: 11px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#presence.live::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--live); animation: grow .4s var(--spring) both; }
+#back { display: none; position: absolute; left: 6px; top: 24px; font-size: 32px; line-height: 1; }
 
-#thread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; }
+#thread { flex: 1; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 2px; padding: 96px 16px 12px; }
 #thread time { align-self: center; margin: 14px 0 6px; font-size: 11px; color: var(--muted); }
 .sender { margin: 8px 0 1px 14px; font-size: 12px; color: var(--muted); }
 .row { display: flex; }
 .row.mine { justify-content: flex-end; }
 .bubble {
   position: relative; max-width: min(70%, 62ch); padding: 7px 12px; border-radius: 18px;
-  background: var(--theirs); white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--theirs); white-space: pre-wrap; overflow-wrap: anywhere; transform-origin: bottom left;
 }
-.mine .bubble { background: var(--mine); color: #fff; }
+.mine .bubble { background: var(--mine); color: #fff; transform-origin: bottom right; }
 /* The tail under the last bubble of a run. */
 .last { margin-bottom: 6px; }
 .last .bubble::before, .last .bubble::after { content: ''; position: absolute; bottom: 0; height: 18px; }
@@ -64,17 +84,42 @@ header h2 { font-size: 15px; }
 .mine.last .bubble::after { left: auto; right: -10px; border-radius: 0 0 0 10px; }
 .receipt { align-self: flex-end; margin: -3px 2px 4px 0; font-size: 11px; font-weight: 600; color: var(--muted); }
 
-#paused { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; background: var(--side); border-top: 1px solid var(--line); font-size: 13px; }
+/* Mine fly up from where they were typed; the others pop out of their corner. */
+.row.enter .bubble { animation: arrive .42s var(--spring) both; }
+.row.mine.enter .bubble { animation: send .46s var(--spring) both; }
+.sender.enter, #thread time.enter { animation: fade .3s ease-out both; }
+.receipt.enter, .receipt.changed { animation: settle .35s .08s var(--glide) both; }
+
+#paused { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; background: var(--side); border-top: 1px solid var(--line); font-size: 13px; animation: rise .35s var(--glide) both; }
 #resume { background: var(--mine); color: #fff; border-radius: 999px; }
-#send-error { padding: 4px 16px; }
+#send-error { padding: 4px 16px; animation: shake .35s ease-in-out; }
 #composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
-#text { flex: 1; resize: none; max-height: 140px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); }
-#composer button { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--mine); color: #fff; font-weight: 700; }
+#text { flex: 1; resize: none; max-height: 140px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); transition: border-color .2s; }
+#text:focus { border-color: var(--muted); outline: none; }
+/* The arrow appears once there is something to send. */
+#composer button { width: 0; height: 34px; margin-left: -8px; padding: 0; overflow: hidden; border-radius: 50%; background: var(--mine); color: #fff; font-weight: 700; transform: scale(.3); opacity: 0; transition: width .25s var(--glide), margin .25s var(--glide), transform .35s var(--spring), opacity .2s; }
+#composer.has-text button { width: 34px; margin-left: 0; transform: none; opacity: 1; }
+#composer.has-text button:active { transform: scale(.86); }
+
+@keyframes send { from { opacity: 0; transform: translateY(42px) scale(.72); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px) scale(.55); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes settle { from { opacity: 0; transform: translateY(-5px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes grow { from { transform: scale(0); } }
+@keyframes shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 
 @media (max-width: 700px) {
-  #app { grid-template-columns: 1fr; }
-  #app section, #app.in-conversation nav { display: none; }
-  #app.in-conversation section { display: flex; }
+  /* One screen at a time, sliding like on a phone. */
+  #app { grid-template-columns: 100%; overflow: hidden; }
+  #app nav, #app section { grid-area: 1 / 1; transition: transform .38s var(--glide), visibility .38s; }
+  #app section { transform: translateX(100%); visibility: hidden; }
+  #app.in-conversation nav { transform: translateX(-28%); visibility: hidden; }
+  #app.in-conversation section { transform: none; visibility: visible; }
   #back { display: block; }
   .bubble { max-width: 80%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
