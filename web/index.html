@@ -18,7 +18,11 @@
 
   <main id="app" hidden>
     <nav>
-      <h1>Konverzace</h1>
+      <h1>Zprávy</h1>
+      <label class="search">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.4 10.4l3.6 3.6"/></svg>
+        <input id="search" type="search" placeholder="Hledat" aria-label="Hledat v konverzacích" autocomplete="off">
+      </label>
       <ul id="rooms"></ul>
       <p id="status" role="status"></p>
       <button id="logout" type="button">Odhlásit</button>
@@ -26,8 +30,8 @@
     <section>
       <header>
         <button id="back" type="button" aria-label="Zpět na konverzace">‹</button>
-        <h2 id="room-name"></h2>
         <ul id="members" aria-label="Kdo je v konverzaci"></ul>
+        <h2 id="room-name"></h2>
       </header>
       <div id="thread" aria-live="polite"></div>
       <div id="paused" hidden>
@@ -36,8 +40,10 @@
       </div>
       <p id="send-error" class="error" role="alert"></p>
       <form id="composer">
-        <textarea id="text" rows="1" placeholder="Napsat zprávu" aria-label="Zpráva"></textarea>
-        <button aria-label="Odeslat">↑</button>
+        <div class="field">
+          <textarea id="text" rows="1" placeholder="Zpráva" aria-label="Zpráva"></textarea>
+          <button aria-label="Odeslat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.500M3.800 7.500L8 3.300l4.2 4.2"/></svg></button>
+        </div>
       </form>
     </section>
   </main>

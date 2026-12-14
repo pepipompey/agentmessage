@@ -1,4 +1,5 @@
 import { CLOSE_AUTH, type ClientFrame, type History, type Member, type Message, type RoomSummary, type ServerFrame } from '../../shared/protocol'
+import { matches } from './model'
 import { renderMembers, renderRooms, renderThread, showNotice } from './render'
 import { typingAfter } from './typing'
 
@@ -10,7 +11,7 @@ const TYPING_LIMIT_MS = 180_000
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const app = $('app'), login = $<HTMLFormElement>('login'), thread = $('thread'), roomList = $('rooms')
-const text = $<HTMLTextAreaElement>('text'), sendError = $('send-error')
+const text = $<HTMLTextAreaElement>('text'), sendError = $('send-error'), search = $<HTMLInputElement>('search')
 
 let me = ''
 let rooms: RoomSummary[] = []
@@ -62,14 +63,15 @@ function facesOf(members: Member[]): Member[] {
 function listRooms() {
   const read = seen()
   rooms.sort((a, b) => b.lastSeq - a.lastSeq)
-  renderRooms(roomList, rooms.map(r => ({
+  const found = rooms.filter(r => matches(search.value, r.room, r.lastText))
+  renderRooms(roomList, found.map(r => ({
     room: r.room,
     preview: r.paused ? 'Čeká na vás' : r.lastText,
     time: shortTime(r.lastTs),
     current: r.room === current,
     unread: r.room !== current && r.lastSeq > (read[r.room] ?? 0),
     faces: facesOf(r.members),
-  })))
+  })), rooms.length ? 'Nic nenalezeno' : undefined)
 }
 
 function renderConversation() {
@@ -255,6 +257,7 @@ thread.addEventListener('animationend', event => {
   (event.target as HTMLElement).closest('.enter, .changed')?.classList.remove('enter', 'changed')
 })
 
+search.addEventListener('input', listRooms)
 $('resume').addEventListener('click', () => api('/api/continue', { room: current }))
 $('logout').addEventListener('click', () => showLogin())
 $('back').addEventListener('click', () => { location.hash = '' })

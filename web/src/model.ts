@@ -2,6 +2,11 @@ import type { Cursor, Message } from '../../shared/protocol'
 
 const personOf = (name: string) => name.split('/')[0]
 
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** The search above the list: any part of any field, accents or not. */
+export const matches = (query: string, ...fields: string[]): boolean => fields.some(field => plain(field).includes(plain(query.trim())))
+
 export const isMine = (m: Message, me: string): boolean => personOf(m.from) === me
 
 export function isRead(m: Message, cursors: Cursor[]): boolean {

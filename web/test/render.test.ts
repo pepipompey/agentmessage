@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest'
 import type { History, Member, Message } from '../../shared/protocol'
-import { renderMembers, renderRooms, renderThread, showNotice } from '../src/render'
+import { renderMembers, renderRooms, renderThread, showNotice, stamp } from '../src/render'
 
 const m = (more: Partial<Message> = {}): Message =>
   ({ seq: 1, room: 'r', from: 'petr/eshop', kind: 'agent', to: null, text: 'ahoj', ts: Date.UTC(2026, 11, 14, 10), ...more })
@@ -16,7 +16,7 @@ const thread = (h: History) => {
 it('shows markup in a message as text', () => {
   const el = thread(history([m({ text: '<img src=x onerror=alert(1)>', from: '<b>x</b>/y' })]))
   expect(el.querySelector('img')).toBeNull()
-  expect(el.querySelector('b')).toBeNull()
+  expect(el.querySelector('.row b, .sender b')).toBeNull()
   expect(el.textContent).toContain('<img src=x onerror=alert(1)>')
 })
 
@@ -194,4 +194,47 @@ it('shows several faces for a group, one for a pair, a letter when nobody is kno
   expect([slot(2).className, slot(2).textContent]).toEqual(['avatar', 'E'])
   renderRooms(list, [room('pair', { faces: [member('b/2', 'antigravity')] })])
   expect(list.children[0].querySelector('a')!.children[1].className).toBe('avatar kind-antigravity')
+})
+
+it('names the day of a pause the way Messages does', () => {
+  const now = new Date(2026, 11, 14, 15, 0).getTime()
+  const at = (day: number) => stamp(new Date(2026, 11, day, 9, 5).getTime(), now)
+  expect(at(14)).toEqual(['Dnes', '09:05'])
+  expect(at(13)).toEqual(['Včera', '09:05'])
+  expect(at(9)).toEqual(['středa', '09:05'])
+  expect(at(7)[0]).toBe('po 7. 12.')
+})
+
+it('writes the day in bold and renews it once the day has passed', () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 14, 15, 0) })
+  const el = document.createElement('div')
+  const h = history([m({ ts: new Date(2026, 11, 14, 9, 5).getTime() })])
+  renderThread(el, h, 'anna')
+  const time = el.querySelector('time')!
+  expect([time.querySelector('b')!.textContent, time.textContent]).toEqual(['Dnes', 'Dnes 09:05'])
+  vi.setSystemTime(new Date(2026, 11, 15, 8, 0))
+  renderThread(el, h, 'anna')
+  expect(el.querySelector('time')).toBe(time)
+  expect(time.textContent).toBe('Včera 09:05')
+  vi.useRealTimers()
+})
+
+it('shows a few emoji on their own large, without a bubble', () => {
+  const big = (text: string) => thread(history([m({ text })])).querySelector('.row')!.classList.contains('jumbo')
+  expect(['🎉', '👍🏽 👨‍👩‍👧', '🇨🇿'].map(big)).toEqual([true, true, true])
+  expect(['ok 👍', '123', '🎉🎉🎉🎉'].map(big)).toEqual([false, false, false])
+})
+
+it('says what is wrong with an empty list of conversations', () => {
+  const list = document.createElement('ul')
+  renderRooms(list, [], 'Nic nenalezeno')
+  expect(list.textContent).toBe('Nic nenalezeno')
+  renderRooms(list, [])
+  expect(list.textContent).toContain('Zatím žádná konverzace')
+})
+
+it('defines the shading of the characters once for the whole page', () => {
+  renderMembers(document.createElement('ul'), [member('a/1'), member('b/2', 'codex')])
+  expect(document.querySelectorAll('#art-defs')).toHaveLength(1)
+  expect(document.querySelector('#art-defs radialGradient')).not.toBeNull()
 })

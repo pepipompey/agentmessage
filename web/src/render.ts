@@ -1,9 +1,11 @@
 import type { AgentKind, History, Member, Message, Status } from '../../shared/protocol'
-import { ART, customPicture } from './art'
+import { ART, DEFS, customPicture } from './art'
 import { isMine, isRead } from './model'
 
 const PAUSE_MS = 15 * 60_000
-const when = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })
+const clock = new Intl.DateTimeFormat('cs-CZ', { hour: '2-digit', minute: '2-digit' })
+const weekday = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long' })
+const date = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric' })
 // Classes that mark a movement in progress. A later update must not take them away half way.
 const MOVING = ['enter', 'changed']
 
@@ -19,6 +21,26 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className
   return node
 }
 
+/** The day and the time above messages that follow a pause, the way Messages writes them. */
+export function stamp(ts: number, now = Date.now()): [string, string] {
+  const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0)
+  const days = Math.round((midnight(now) - midnight(ts)) / 86_400_000)
+  const day = days === 0 ? 'Dnes' : days === 1 ? 'Včera' : days > 1 && days < 7 ? weekday.format(ts) : date.format(ts)
+  return [day, clock.format(ts)]
+}
+
+const glyphs = new Intl.Segmenter()
+/** Up to three emoji and nothing else are shown large, without a bubble. */
+function onlyEmoji(text: string): boolean {
+  const seen = [...glyphs.segment(text.replace(/\s+/g, ''))]
+  return seen.length > 0 && seen.length <= 3 && seen.every(g => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(g.segment))
+}
+
+/** One hidden drawing holds the shading all characters share. */
+function shading(): void {
+  if (!document.getElementById('art-defs')) document.body.insertAdjacentHTML('beforeend', DEFS)
+}
+
 function avatar(kind: AgentKind): HTMLElement {
   const face = element('span', `avatar kind-${kind}`)
   const custom = customPicture(kind)
@@ -28,6 +50,7 @@ function avatar(kind: AgentKind): HTMLElement {
     picture.alt = ''
     face.append(picture)
   } else {
+    shading()
     face.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${ART[kind] ?? ART.claude}</svg>`
   }
   return face
@@ -83,12 +106,14 @@ function threadNodes({ messages, cursors }: History, me: string, kinds: Map<stri
     const endsRun = !after || !sameRun(m, after)
     const nodes: HTMLElement[] = []
     if (!before || m.ts - before.ts > PAUSE_MS) {
-      const time = keyed(element('time', '', when.format(m.ts)), `time:${m.seq}`)
+      const [day, hour] = stamp(m.ts)
+      const time = keyed(element('time'), `time:${m.seq}`)
+      time.append(element('b', '', day), ` ${hour}`)
       time.dateTime = new Date(m.ts).toISOString()
       nodes.push(time)
     }
     if (!mine && startsRun) nodes.push(keyed(element('p', person ? 'sender right' : 'sender', address(m)), `sender:${m.seq}`))
-    const row = keyed(element('div', ['row', person && 'right', mine && 'mine', endsRun && 'last'].filter(Boolean).join(' ')), `row:${m.seq}`)
+    const row = keyed(element('div', ['row', person && 'right', mine && 'mine', endsRun && 'last', onlyEmoji(m.text) && 'jumbo'].filter(Boolean).join(' ')), `row:${m.seq}`)
     const bubble = element('div', 'bubble', m.text)
     bubble.title = address(m)
     // Once per run, beside its last message; the others keep its place so the bubbles line up.
@@ -129,6 +154,8 @@ export function renderThread(target: HTMLElement, history: History, me: string, 
     // The face moves to whichever message is last in the run.
     const [had, has] = [kept.querySelector(':scope > .face'), fresh.querySelector(':scope > .face')]
     if (had && has && had.outerHTML !== has.outerHTML) had.replaceWith(has)
+    // "Today" turns into "yesterday" while the page stays open.
+    if (kept.tagName === 'TIME' && kept.textContent !== fresh.textContent) kept.replaceChildren(...fresh.childNodes)
     if (reworded) {
       kept.textContent = fresh.textContent
       kept.classList.add('changed')
@@ -180,11 +207,14 @@ function updateRoom(kept: HTMLElement, fresh: HTMLElement): void {
   })
 }
 
-export function renderRooms(list: HTMLElement, rooms: RoomView[]): void {
+export function renderRooms(list: HTMLElement, rooms: RoomView[], nothing = 'Zatím žádná konverzace. Vznikne, jakmile první agent napíše.'): void {
   const items = () => Array.from(list.children) as HTMLElement[]
   const before = new Map(items().map(item => [item, item.getBoundingClientRect().top]))
   patch(list, rooms.length ? rooms.map(roomItem)
-    : [keyed(element('li', 'empty', 'Zatím žádná konverzace. Vznikne, jakmile první agent napíše.'), '')], updateRoom)
+    : [keyed(element('li', 'empty', nothing), '')], (kept, fresh) => {
+    if (fresh.classList.contains('empty')) kept.textContent = fresh.textContent
+    else updateRoom(kept, fresh)
+  })
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   // A conversation with news slides to its new place.
   for (const item of items()) {

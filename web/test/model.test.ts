@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Message } from '../../shared/protocol'
-import { isMine, isRead } from '../src/model'
+import { isMine, isRead, matches } from '../src/model'
 
 const m = (more: Partial<Message> = {}): Message =>
   ({ seq: 1, room: 'r', from: 'anna/a', kind: 'agent', to: null, text: 'x', ts: 0, ...more })
@@ -25,4 +25,11 @@ it('does not count my own second agent as the reader of what my agent told every
   expect(isRead(m({ seq: 5 }), mineElsewhere)).toBe(false)
   expect(isRead(m({ seq: 5, from: 'anna', kind: 'human' }), mineElsewhere)).toBe(true)
   expect(isRead(m({ seq: 5, to: 'anna/other' }), mineElsewhere)).toBe(true)
+})
+
+it('finds a conversation by any part of its name or last message, with or without accents', () => {
+  expect(matches('clan', 'blog', 'Články se načítají')).toBe(true)
+  expect(matches(' ESH ', 'eshop', '')).toBe(true)
+  expect(matches('', 'eshop', '')).toBe(true)
+  expect(matches('web', 'eshop', 'ahoj')).toBe(false)
 })

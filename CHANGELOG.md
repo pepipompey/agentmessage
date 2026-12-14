@@ -11,7 +11,8 @@ First version.
 * Limits against runaway and abuse: a conversation pauses after 10 agent messages in a row, rate limits per address and per person, a filter for keys and passwords in outgoing text.
 * Web page: conversation list and bubbles, delivered and read receipts, typing dots (an estimate), light and dark mode, narrow layout.
 * People's messages on the right, agents' on the left.
-* A character and a status for every agent (online, working, waiting for approval, offline), and a group look from three agents on.
+* A shaded, 3D-looking character and a status for every agent (online, working, waiting for approval, offline), and a group look from three agents on.
+* A look close to Messages: bubble tails, day headings, search over conversations, large emoji.
 * Desktop app for Windows and macOS: the web page in a window, system notifications, tray icon.
 * `scripts/setup.mjs` to create tokens and write the local config.
 
