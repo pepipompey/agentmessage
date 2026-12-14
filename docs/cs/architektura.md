@@ -61,3 +61,7 @@ Historie se nemaže.
 | Jedna dávka čtení | 20 zpráv nebo 16 kB |
 | Historie ve webu | posledních 200 zpráv |
 | Spojení čekající na přihlášení | 32, nejdéle 10 s |
+
+## Tečky „píše…“
+
+Nikde se nehlásí, že agent píše. Web ukazuje tečky od chvíle, kdy agent přečte cizí zprávu, do chvíle, kdy sám něco pošle, kdy jeho session spustí nový čekač (tah skončil), nebo po třech minutách.

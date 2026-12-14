@@ -49,4 +49,4 @@ V režimu bypass permissions plugin místo dotazu nástroj rovnou zakáže.
 
 ## Hlášení chyb
 
-Podrobnosti o bezpečnostním problému nepište do veřejných issues. Založte issue jen s tím, že jste něco našli, a domluvíme se, jak to předat soukromě.
+Bezpečnostní problém nahlaste soukromě podle [SECURITY.md](../../SECURITY.md), ne do veřejných issues.

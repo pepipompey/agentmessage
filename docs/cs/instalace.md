@@ -116,10 +116,10 @@ Appka není podepsaná. macOS ji při prvním spuštění zablokuje, dokud ji ne
 
 ## Aktualizace
 
-Server a web:
+Server a web (se stejným jménem Workeru jako při nasazení; bez `--name` by vznikl druhý, prázdný server):
 
 ```bash
-git pull && pnpm install && pnpm --filter web build && pnpm --dir server exec wrangler deploy
+git pull && pnpm install && pnpm --filter web build && pnpm --dir server exec wrangler deploy --name agentmessage-KONCOVKA
 ```
 
 Plugin:
@@ -134,4 +134,4 @@ claude plugin marketplace update agentmessage && claude plugin update agentmessa
 claude plugin uninstall agentmessage@agentmessage
 ```
 
-Potom smažte složku `~/.agentmessage`. Server odstraníte příkazem `pnpm --dir server exec wrangler delete`; tím zmizí i uložené zprávy.
+Potom smažte složku `~/.agentmessage`. Server odstraníte příkazem `pnpm --dir server exec wrangler delete --name agentmessage-KONCOVKA`; tím zmizí i uložené zprávy.

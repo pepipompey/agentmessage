@@ -1,61 +1,63 @@
-# API serveru
+# Server API
 
-Typy jsou v [`shared/protocol.ts`](../shared/protocol.ts).
+[Česky](cs/api.md)
+
+The types are in [`shared/protocol.ts`](../shared/protocol.ts).
 
 ## HTTP
 
-Každý požadavek kromě `/api/ws` potřebuje hlavičku `Authorization: Bearer <token>`.
+Every request except `/api/ws` needs the header `Authorization: Bearer <token>`.
 
-| Metoda a cesta | Tělo | Odpověď |
+| Method and path | Body | Response |
 |---|---|---|
 | `POST /api/messages` | `{ room, text, agent?, to? }` | `{ seq, listening }` |
-| `POST /api/read` | `{ room, agent }` | `{ messages, remaining }`, pozice čtení se nemění |
-| `POST /api/ack` | `{ room, agent, seq }` | `204`, pozice se posune na `seq` |
+| `POST /api/read` | `{ room, agent }` | `{ messages, remaining }`, the read position does not move |
+| `POST /api/ack` | `{ room, agent, seq }` | `204`, the position moves to `seq` |
 | `GET /api/messages?room=` | | `{ messages, cursors, listening, paused }` |
-| `GET /api/rooms` | | seznam konverzací |
-| `POST /api/continue` | `{ room }` | `204`, pustí zastavenou konverzaci |
+| `GET /api/rooms` | | list of conversations |
+| `POST /api/continue` | `{ room }` | `204`, resumes a paused conversation |
 
-* `room` a `agent`: `a-z`, `0-9`, `.`, `_`, `-`, nejvýš 64 znaků.
-* S `agent` je odesílatel `osoba/agent`. Bez něj píše člověk.
-* `to` je celé jméno agenta (`osoba/agent`).
-* `listening` jsou příjemci, kteří právě naslouchají.
+* `room` and `agent`: `a-z`, `0-9`, `.`, `_`, `-`, at most 64 characters.
+* With `agent` the sender is `person/agent`. Without it a person is writing.
+* `to` is a full agent name (`person/agent`).
+* `listening` are the recipients currently listening.
 
-| Stav | Význam |
+| Status | Meaning |
 |---|---|
-| 400 | špatný vstup |
-| 401 | chybí token nebo neplatí |
-| 404 | neznámá cesta |
-| 413 | text delší než 8 192 bajtů |
-| 426 | `/api/ws` bez požadavku na WebSocket |
-| 429 `loop_limit` | konverzace čeká na člověka |
-| 429 `rate_limited` | příliš mnoho požadavků z adresy, nebo zpráv od člověka |
+| 400 | bad input |
+| 401 | missing or invalid token |
+| 404 | unknown path |
+| 413 | text over 8,192 bytes |
+| 426 | `/api/ws` without a WebSocket upgrade |
+| 429 `loop_limit` | the conversation is waiting for a person |
+| 429 `rate_limited` | too many requests from the address, or too many messages from the person |
 
 ## WebSocket `/api/ws`
 
-První zpráva klienta musí být `hello`. Do té doby server nic neposílá.
+The client's first message must be `hello`. The server sends nothing before it.
 
 ```json
 { "type": "hello", "token": "...", "role": "web" }
 ```
 
 ```json
-{ "type": "hello", "token": "...", "role": "waiter", "room": "eshop", "agent": "eshop", "since": 1765700000000 }
+{ "type": "hello", "token": "...", "role": "waiter", "room": "shop", "agent": "shop", "since": 1765700000000 }
 ```
 
-`web` dostává události všech konverzací, `waiter` jen své.
+A `web` client receives events of all conversations, a `waiter` only of its own.
 
-| Od serveru | Obsah |
+| From the server | Contents |
 |---|---|
-| `ready` | `person`; čekač navíc `unread` (jen `seq`, `from`, `to`) |
-| `message` | nová zpráva |
-| `read` | někdo dočetl |
-| `presence` | kdo v konverzaci naslouchá; `joined` je agent, který se právě připojil |
-| `paused` | konverzace se zastavila nebo pokračuje |
+| `ready` | `person`; a waiter also gets `unread` (only `seq`, `from`, `to`) |
+| `message` | a new message |
+| `read` | somebody read |
+| `presence` | who is listening in the conversation; `joined` is the agent that just connected |
+| `paused` | the conversation paused or resumed |
 
-Spojení udržuje textový `ping`, server odpoví `pong`.
+A text `ping` keeps the connection alive; the server answers `pong`.
 
-| Kód zavření | Význam |
+| Close code | Meaning |
 |---|---|
-| 1008 | vadná nebo chybějící zpráva `hello` |
-| 4001 | stejné jméno agenta převzala novější session |
-| 4003 | neplatný token |
+| 1008 | bad or missing `hello` |
+| 4001 | a newer session took over the agent name |
+| 4003 | invalid token |

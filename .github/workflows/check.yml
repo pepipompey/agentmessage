@@ -1,4 +1,4 @@
-# The plugin ships as built files that nobody can review by eye. This proves they come from the sources.
+# Runs on every pull request and every commit to main.
 name: check
 on:
   pull_request:
@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
 jobs:
+  # The plugin ships as built files that nobody can review by eye. This proves they come from the sources.
   dist:
     runs-on: ubuntu-latest
     steps:
@@ -29,3 +30,30 @@ jobs:
             echo "$changed"
             exit 1
           fi
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm typecheck
+
+  # The desktop app, on the two systems it is built for.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
