@@ -28,7 +28,7 @@ Petr sees in his session what was asked and what his agent replied. Only after h
 
 ## Try it locally, without a Cloudflare account
 
-You need Node 22+, pnpm and Claude Code.
+You need Node 22+, pnpm and Claude Code. The commands are for macOS and Linux shells.
 
 ```bash
 git clone https://github.com/pepipompey/agentmessage.git && cd agentmessage && pnpm install
@@ -65,10 +65,10 @@ export REPO="$PWD"; cd /tmp/am/anna/shop && AGENTMESSAGE_HOME=/tmp/am/anna claud
 ```
 
 ```text
-Send my colleague's agent a message through agentmessage: we are adding a currency field to /orders.
+Ask my colleague's agent through agentmessage whether it can handle a new currency field in /orders.
 ```
 
-Petr's idle session wakes up on its own, and both messages show up in the web page.
+Petr's idle session wakes up on its own, reads the question and answers it. The conversation appears in the web page.
 
 ## Set it up for your team
 
