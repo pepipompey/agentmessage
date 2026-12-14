@@ -49,7 +49,7 @@ První zpráva klienta musí být `hello`. Do té doby server nic neposílá.
 | `ready` | `person`; čekač navíc `unread` (jen `seq`, `from`, `to`) |
 | `message` | nová zpráva |
 | `read` | někdo dočetl |
-| `presence` | kdo v konverzaci naslouchá |
+| `presence` | kdo v konverzaci naslouchá; `joined` je agent, který se právě připojil |
 | `paused` | konverzace se zastavila nebo pokračuje |
 
 Spojení udržuje textový `ping`, server odpoví `pong`.

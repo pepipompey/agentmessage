@@ -133,7 +133,7 @@ export class Hub extends DurableObject<Env> {
       waiter.room, seq, waiter.agent, MAX_UNREAD)
       .reverse().map(row => ({ seq: row.seq, from: row.sender, to: row.recipient }))
     push(socket, { type: 'ready', person: waiter.person, unread })
-    this.presence(waiter.room)
+    this.presence(waiter.room, waiter.agent)
   }
 
   private left(socket: WebSocket): void {
@@ -162,8 +162,8 @@ export class Hub extends DurableObject<Env> {
     }
   }
 
-  private presence(room: string): void {
-    this.broadcast(room, { type: 'presence', room, listening: this.listening(room) })
+  private presence(room: string, joined?: string): void {
+    this.broadcast(room, { type: 'presence', room, listening: this.listening(room), joined })
   }
 
   private rows<T extends Record<string, SqlStorageValue>>(query: string, ...bindings: SqlStorageValue[]): T[] {

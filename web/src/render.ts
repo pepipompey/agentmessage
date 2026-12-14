@@ -68,8 +68,20 @@ function threadNodes({ messages, cursors }: History, me: string): HTMLElement[] 
   })
 }
 
-export function renderThread(target: HTMLElement, history: History, me: string): void {
-  const wanted = threadNodes(history, me)
+/** Three dots on the side where that agent's answer will land. */
+function typingNodes(agent: string, me: string): HTMLElement[] {
+  const mine = agent.split('/')[0] === me
+  const row = keyed(element('div', mine ? 'row mine last typing' : 'row last typing'), `typing:${agent}`)
+  row.setAttribute('aria-label', `${agent} píše…`)
+  const bubble = element('div', 'bubble')
+  bubble.title = `${agent} píše…`
+  bubble.append(element('i'), element('i'), element('i'))
+  row.append(bubble)
+  return mine ? [row] : [keyed(element('p', 'sender', agent), `typist:${agent}`), row]
+}
+
+export function renderThread(target: HTMLElement, history: History, me: string, typing: string[] = []): void {
+  const wanted = [...threadNodes(history, me), ...typing.flatMap(agent => typingNodes(agent, me))]
   if (target.dataset.live) {
     const drawn = new Set(([...target.children] as HTMLElement[]).map(child => child.dataset.key))
     for (const node of wanted) if (!drawn.has(node.dataset.key)) node.classList.add('enter')

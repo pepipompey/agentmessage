@@ -20,5 +20,5 @@ export type ServerFrame =
   | { type: 'ready'; person: string; unread?: Pick<Message, 'seq' | 'from' | 'to'>[] }
   | { type: 'message'; message: Message }
   | { type: 'read'; room: string; cursor: Cursor }
-  | { type: 'presence'; room: string; listening: string[] }
+  | { type: 'presence'; room: string; listening: string[]; joined?: string }
   | { type: 'paused'; room: string; paused: boolean }

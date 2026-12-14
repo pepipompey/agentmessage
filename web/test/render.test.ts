@@ -111,3 +111,19 @@ it('gives each conversation a letter and a time, as text', () => {
   expect(list.querySelector('time')!.textContent).toBe('10:00')
   expect(list.querySelector('a')!.getAttribute('href')).toBe('#%3Cb%3E')
 })
+
+it('shows dots where the answer will appear', () => {
+  const el = document.createElement('div')
+  renderThread(el, history([m()]), 'anna')
+  renderThread(el, history([m()]), 'anna', ['petr/eshop', 'anna/web'])
+  const dots = [...el.querySelectorAll<HTMLElement>('.row.typing')]
+  expect(dots.map(d => [d.classList.contains('mine'), d.classList.contains('enter'), d.getAttribute('aria-label')])).toEqual([
+    [false, true, 'petr/eshop píše…'],
+    [true, true, 'anna/web píše…'],
+  ])
+  expect(dots[0].querySelectorAll('i')).toHaveLength(3)
+  renderThread(el, history([m()]), 'anna', ['petr/eshop', 'anna/web'])
+  expect(el.querySelector('.row.typing')).toBe(dots[0])
+  renderThread(el, history([m(), m({ seq: 2 })]), 'anna')
+  expect(el.querySelector('.typing')).toBeNull()
+})

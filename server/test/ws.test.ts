@@ -99,7 +99,8 @@ it('equal since: the newer connection wins', async () => {
 it('web gets message, read, presence and paused', async () => {
   const listener = await web()
   const b = await waiter('w4', 'petr', 'b')
-  await vi.waitFor(() => expect(listener.of('presence').at(-1)).toEqual({ type: 'presence', room: 'w4', listening: ['petr/b'] }))
+  // `joined` names who just connected: a session starts a new waiter when it finishes answering.
+  await vi.waitFor(() => expect(listener.of('presence').at(-1)).toEqual({ type: 'presence', room: 'w4', listening: ['petr/b'], joined: 'petr/b' }))
   expect((await (await api('/api/messages?room=w4', 'anna')).json<History>()).listening).toEqual(['petr/b'])
 
   await send('w4', 'anna', 'a')

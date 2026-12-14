@@ -1,10 +1,12 @@
 import { CLOSE_AUTH, type ClientFrame, type History, type Message, type RoomSummary, type ServerFrame } from '../../shared/protocol'
 import { renderRooms, renderThread, showNotice } from './render'
+import { typingAfter } from './typing'
 
 const TOKEN_KEY = 'agentmessage.token'
 const SEEN_KEY = 'agentmessage.seen'
 const PING_MS = 30_000
 const PONG_WAIT_MS = 10_000
+const TYPING_LIMIT_MS = 180_000
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const app = $('app'), login = $<HTMLFormElement>('login'), thread = $('thread'), roomList = $('rooms')
@@ -15,6 +17,8 @@ let rooms: RoomSummary[] = []
 let current = decodeURIComponent(location.hash.slice(1))
 let open: History | null = null
 let arrived: Message[] = [] // messages that came in while the history was still loading
+let typing = new Set<string>()
+const typingEnds = new Map<string, ReturnType<typeof setTimeout>>()
 let socket: WebSocket | null = null
 let retry = 1000
 
@@ -80,7 +84,7 @@ function renderConversation() {
   // Wide enough to still count as "at the bottom" while the previous scroll is on its way there.
   const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 160
   const behavior = thread.dataset.live && !calm.matches ? 'smooth' : 'auto'
-  renderThread(thread, open, me)
+  renderThread(thread, open, me, [...typing])
   if (atBottom) thread.scrollTo({ top: thread.scrollHeight, behavior })
   const last = open.messages.at(-1)
   if (last) markSeen(current, last.seq)
@@ -93,6 +97,7 @@ async function loadRoom() {
   const room = current
   open = null
   arrived = []
+  setTyping(new Set())
   renderConversation()
   if (!room) return
   const history = await api<History>(`/api/messages?room=${encodeURIComponent(room)}`)
@@ -110,7 +115,24 @@ async function refresh() {
   await loadRoom()
 }
 
+/** Dots also go away on their own, in case the session ended in a way nobody reported. */
+function setTyping(next: Set<string>) {
+  for (const [agent, timer] of typingEnds) if (!next.has(agent)) { clearTimeout(timer); typingEnds.delete(agent) }
+  for (const agent of next) {
+    if (typingEnds.has(agent)) continue
+    typingEnds.set(agent, setTimeout(() => {
+      typing.delete(agent)
+      typingEnds.delete(agent)
+      renderConversation()
+    }, TYPING_LIMIT_MS))
+  }
+  typing = next
+}
+
 function apply(frame: ServerFrame) {
+  // Worked out before the frame changes the conversation: it needs to know what had been read until now.
+  if (open && (frame.type === 'read' && frame.room === current || frame.type === 'presence' && frame.room === current
+    || frame.type === 'message' && frame.message.room === current)) setTyping(typingAfter(typing, frame, open))
   if (frame.type === 'ready') {
     me = frame.person
     retry = 1000
