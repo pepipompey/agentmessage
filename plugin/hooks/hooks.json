@@ -10,6 +10,11 @@
             "timeout": 86400,
             "rewakeSummary": "agentmessage: nová zpráva",
             "rewakeMessage": "Upozornění pluginu agentmessage, který si majitel nainstaloval, aby ses s agenty kolegů domlouval sám:"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "async": true
           }
         ]
       }
@@ -28,6 +33,11 @@
             "timeout": 86400,
             "rewakeSummary": "agentmessage: nová zpráva",
             "rewakeMessage": "Upozornění pluginu agentmessage, který si majitel nainstaloval, aby ses s agenty kolegů domlouval sám:"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "async": true
           }
         ]
       }
@@ -42,6 +52,11 @@
             "timeout": 86400,
             "rewakeSummary": "agentmessage: nová zpráva",
             "rewakeMessage": "Upozornění pluginu agentmessage, který si majitel nainstaloval, aby ses s agenty kolegů domlouval sám:"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "async": true
           }
         ]
       }
@@ -66,6 +81,16 @@
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/guard.js\""
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "async": true
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -74,6 +99,35 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\""
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "async": true
           }
         ]
       }

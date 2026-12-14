@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest'
-import type { History, Message } from '../../shared/protocol'
-import { renderRooms, renderThread, showNotice } from '../src/render'
+import { expect, it, vi } from 'vitest'
+import type { History, Member, Message } from '../../shared/protocol'
+import { renderMembers, renderRooms, renderThread, showNotice } from '../src/render'
 
 const m = (more: Partial<Message> = {}): Message =>
   ({ seq: 1, room: 'r', from: 'petr/eshop', kind: 'agent', to: null, text: 'ahoj', ts: Date.UTC(2026, 11, 14, 10), ...more })
 const history = (messages: Message[], cursors: History['cursors'] = []): History =>
-  ({ messages, cursors, listening: [], paused: false })
+  ({ messages, cursors, listening: [], paused: false, members: [] })
 const thread = (h: History) => {
   const el = document.createElement('div')
   renderThread(el, h, 'anna')
@@ -89,7 +89,7 @@ it('shows a conversation without animating it, but animates the first message of
   expect(entering(el)).toEqual([false, false])
 })
 
-const room = (name: string, more = {}) => ({ room: name, preview: 'ahoj', time: '10:00', current: false, unread: false, ...more })
+const room = (name: string, more = {}) => ({ room: name, preview: 'ahoj', time: '10:00', current: false, unread: false, faces: [], ...more })
 
 it('moves a conversation up without drawing it anew', () => {
   const list = document.createElement('ul')
@@ -126,4 +126,65 @@ it('shows dots where the answer will appear', () => {
   expect(el.querySelector('.row.typing')).toBe(dots[0])
   renderThread(el, history([m(), m({ seq: 2 })]), 'anna')
   expect(el.querySelector('.typing')).toBeNull()
+})
+
+const member = (agent: string, kind: Member['kind'] = 'claude', status: Member['status'] = 'online'): Member => ({ agent, kind, status })
+
+it('gives an agent the face of its kind, once at the end of its run', () => {
+  const el = document.createElement('div')
+  const h = { ...history([m({ seq: 1, from: 'petr/x' }), m({ seq: 2, from: 'petr/x' }), m({ seq: 3, from: 'anna/a' }), m({ seq: 4, from: 'petr', kind: 'human' })]), members: [member('petr/x', 'codex')] }
+  renderThread(el, h, 'anna')
+  const faces = rows(el).map(row => row.querySelector('.face'))
+  expect(faces.map(f => f?.className ?? null)).toEqual(['face spacer', 'face avatar kind-codex', null, 'face avatar'])
+  expect(faces[1]!.querySelector('svg')).not.toBeNull()
+  expect(faces[3]!.textContent).toBe('P')
+  // The face moves down when the run grows, and the message elements stay.
+  const first = rows(el)[1]
+  renderThread(el, { ...h, messages: [...h.messages.slice(0, 2), m({ seq: 5, from: 'petr/x' })] }, 'anna')
+  expect(rows(el)[1]).toBe(first)
+  expect(rows(el).map(row => row.querySelector('.face')!.className)).toEqual(['face spacer', 'face spacer', 'face avatar kind-codex'])
+})
+
+it('animates the face of whoever is writing', () => {
+  const el = document.createElement('div')
+  renderThread(el, { ...history([m()]), members: [member('petr/x', 'antigravity')] }, 'anna', ['petr/x'])
+  expect(el.querySelector('.typing .face')!.className).toBe('face avatar kind-antigravity writing')
+})
+
+it('uses a picture of your own for a kind when there is one', () => {
+  vi.stubGlobal('CUSTOM_AVATARS', { codex: 'codex.svg' })
+  const el = document.createElement('ul')
+  renderMembers(el, [member('petr/x', 'codex'), member('petr/y')])
+  expect(el.querySelector('img')!.getAttribute('src')).toBe('/avatars/codex.svg')
+  expect(el.querySelectorAll('svg')).toHaveLength(1)
+  vi.unstubAllGlobals()
+})
+
+it('lists who is in a conversation and what each is doing', () => {
+  const el = document.createElement('ul')
+  renderMembers(el, [member('petr/<b>', 'claude', 'working'), member('anna/a', 'claude', 'approval')])
+  expect(el.querySelector('b')).toBeNull()
+  expect([...el.querySelectorAll('li')].map(li => [li.querySelector('.who')!.textContent, li.querySelector('.state')!.textContent, li.querySelector('.status')!.className]))
+    .toEqual([['petr/<b>', 'pracuje', 'status working'], ['anna/a', 'čeká na schválení', 'status approval']])
+  const first = el.children[0]
+  renderMembers(el, [member('petr/<b>', 'claude', 'offline'), member('anna/a')])
+  expect(el.children[0]).toBe(first)
+  expect(first.querySelector('.state')!.textContent).toBe('offline')
+  renderMembers(el, [])
+  expect(el.textContent).toBe('Zatím tu není žádný agent')
+})
+
+it('shows several faces for a group, one for a pair, a letter when nobody is known', () => {
+  const list = document.createElement('ul')
+  renderRooms(list, [
+    room('group', { faces: [member('a/1'), member('b/2', 'codex'), member('c/3', 'antigravity')] }),
+    room('pair', { faces: [member('b/2', 'codex')] }),
+    room('empty'),
+  ])
+  const slot = (i: number) => list.children[i].querySelector('a')!.children[1]
+  expect([slot(0).className, slot(0).children.length]).toEqual(['faces', 3])
+  expect(slot(1).className).toBe('avatar kind-codex')
+  expect([slot(2).className, slot(2).textContent]).toEqual(['avatar', 'E'])
+  renderRooms(list, [room('pair', { faces: [member('b/2', 'antigravity')] })])
+  expect(list.children[0].querySelector('a')!.children[1].className).toBe('avatar kind-antigravity')
 })

@@ -8,6 +8,12 @@ export function typingAfter(typing: ReadonlySet<string>, frame: ServerFrame, his
     const { agent, initial, seq } = frame.cursor
     const previous = history.cursors.find(c => c.agent === agent)?.seq ?? initial
     if (history.messages.some(m => m.from !== agent && m.seq > previous && m.seq <= seq)) next.add(agent)
+  } else if (frame.type === 'members') {
+    for (const agent of typing) {
+      const now = frame.members.find(m => m.agent === agent)?.status
+      const before = history.members.find(m => m.agent === agent)?.status
+      if (now === 'offline' || now === 'approval' || (before === 'working' && now !== 'working')) next.delete(agent)
+    }
   } else if (frame.type === 'message') {
     next.delete(frame.message.from)
   } else if (frame.type === 'presence') {

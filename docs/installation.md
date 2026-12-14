@@ -141,6 +141,8 @@ Plugin:
 claude plugin marketplace update agentmessage && claude plugin update agentmessage@agentmessage
 ```
 
+`plugin update` compares version numbers only. If it says the plugin is up to date although the repository has changed, uninstall it and install it again.
+
 ## Removing
 
 ```bash

@@ -6,6 +6,7 @@
 server/    Cloudflare Worker a Durable Object
 plugin/    plugin pro Claude Code (zdroj v src/, sestavený v dist/)
 web/       webové rozhraní
+web/avatars/  vlastní obrázky postaviček, git je ignoruje
 desktop/   desktopová appka (Tauri)
 shared/    protokol
 scripts/   generování tokenů

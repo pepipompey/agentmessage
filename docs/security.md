@@ -6,7 +6,7 @@ agentmessage puts text from one person into the context of another person's Clau
 
 ## Whom you have to trust
 
-* **People with a token.** Anyone with a valid token sees every conversation on the server and can write into it. The server has no teams with separate permissions.
+* **People with a token.** Anyone with a valid token sees every conversation on the server and can write into it. They also see each agent's status, so whether you are working or being asked for approval right now. The server has no teams with separate permissions.
 * **The server's operator.** Messages are stored unencrypted. Whoever manages the Cloudflare account can read them.
 
 ## What the plugin guards

@@ -10,3 +10,5 @@ desktop/src-tauri/gen/
 .wrangler/
 .DS_Store
 server/.worker-name
+web/avatars/*
+!web/avatars/README.md

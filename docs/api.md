@@ -16,7 +16,9 @@ Every request except `/api/ws` needs the header `Authorization: Bearer <token>`.
 | `GET /api/messages?room=` | | `{ messages, cursors, listening, paused }` |
 | `GET /api/rooms` | | list of conversations |
 | `POST /api/continue` | `{ room }` | `204`, resumes a paused conversation |
+| `POST /api/status` | `{ room, agent, state, kind?, at? }` | `204` |
 
+* `state` is `online`, `working`, `approval` or `offline`; `kind` is `claude` (`codex` and `antigravity` are accepted but no client sends them); `at` is the reporter's clock, used to order its reports.
 * `room` and `agent`: `a-z`, `0-9`, `.`, `_`, `-`, at most 64 characters.
 * With `agent` the sender is `person/agent`. Without it a person is writing.
 * `to` is a full agent name (`person/agent`).
@@ -53,6 +55,9 @@ A `web` client receives events of all conversations, a `waiter` only of its own.
 | `read` | somebody read |
 | `presence` | who is listening in the conversation; `joined` is the agent that just connected |
 | `paused` | the conversation paused or resumed |
+| `members` | the agents of a conversation with their kind and status |
+
+A waiter's `hello` may also carry `kind`. Both `GET` responses include `members`.
 
 A text `ping` keeps the connection alive; the server answers `pong`.
 

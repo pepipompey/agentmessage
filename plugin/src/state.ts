@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { home } from './config'
 
-export type StateName = 'started' | 'waiter.pid' | 'notified' | 'guard' | 'authfail' | 'probe'
+export type StateName = 'started' | 'waiter.pid' | 'notified' | 'guard' | 'authfail' | 'probe' | 'status'
 
 /** One small file per session and fact, so hooks running as separate processes can share it. */
 export function stateFile(sessionId: string, name: StateName): string {

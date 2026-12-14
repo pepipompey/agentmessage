@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const result = await build({
-  entryPoints: ['mcp', 'waiter', 'guard'].map(n => `src/${n}.ts`).filter(f => existsSync(f)),
+  entryPoints: ['mcp', 'waiter', 'guard', 'status'].map(n => `src/${n}.ts`).filter(f => existsSync(f)),
   outdir: 'dist',
   bundle: true,
   platform: 'node',

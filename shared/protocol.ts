@@ -11,14 +11,23 @@ export type ReadResult = { messages: Message[]; remaining: number }
 // Reading moves nothing: the position moves only once the reader says the messages arrived.
 export type AckBody = { room: string; agent: string; seq: number }
 export type Cursor = { agent: string; initial: number; seq: number }
-export type History = { messages: Message[]; cursors: Cursor[]; listening: string[]; paused: boolean }
-export type RoomSummary = { room: string; lastSeq: number; lastTs: number; lastText: string; paused: boolean }
+// Only a Claude Code client exists. The other two kinds are reserved for clients that do not.
+export const KINDS = ['claude', 'codex', 'antigravity'] as const
+export type AgentKind = typeof KINDS[number]
+export const STATES = ['online', 'working', 'approval', 'offline'] as const
+export type Status = typeof STATES[number]
+export type Member = { agent: string; kind: AgentKind; status: Status }
+// `at` is the reporter's clock, only to put its own reports in order.
+export type StatusBody = { room: string; agent: string; state: Status; kind?: AgentKind; at?: number }
+export type History = { messages: Message[]; cursors: Cursor[]; listening: string[]; paused: boolean; members: Member[] }
+export type RoomSummary = { room: string; lastSeq: number; lastTs: number; lastText: string; paused: boolean; members: Member[] }
 export type ClientFrame =
   | { type: 'hello'; token: string; role: 'web' }
-  | { type: 'hello'; token: string; role: 'waiter'; room: string; agent: string; since: number }
+  | { type: 'hello'; token: string; role: 'waiter'; room: string; agent: string; since: number; kind?: AgentKind }
 export type ServerFrame =
   | { type: 'ready'; person: string; unread?: Pick<Message, 'seq' | 'from' | 'to'>[] }
   | { type: 'message'; message: Message }
   | { type: 'read'; room: string; cursor: Cursor }
   | { type: 'presence'; room: string; listening: string[]; joined?: string }
   | { type: 'paused'; room: string; paused: boolean }
+  | { type: 'members'; room: string; members: Member[] }

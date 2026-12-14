@@ -8,6 +8,7 @@
 server/    Cloudflare Worker and Durable Object
 plugin/    Claude Code plugin (source in src/, built in dist/)
 web/       web interface
+web/avatars/  optional pictures of your own, ignored by git
 desktop/   desktop app (Tauri)
 shared/    protocol
 scripts/   token setup

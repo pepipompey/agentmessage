@@ -83,7 +83,7 @@ function main(): void {
     }, PING_MS)
 
     socket.addEventListener('open', () => {
-      const hello: ClientFrame = { type: 'hello', token: user.token, role: 'waiter', room: project.room, agent: project.agent, since }
+      const hello: ClientFrame = { type: 'hello', token: user.token, role: 'waiter', room: project.room, agent: project.agent, since, kind: 'claude' }
       socket.send(JSON.stringify(hello))
     })
     socket.addEventListener('message', event => {

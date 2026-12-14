@@ -1,4 +1,5 @@
-import type { History, Message } from '../../shared/protocol'
+import type { AgentKind, History, Member, Message, Status } from '../../shared/protocol'
+import { ART, customPicture } from './art'
 import { isMine, isRead } from './model'
 
 const PAUSE_MS = 15 * 60_000
@@ -6,7 +7,9 @@ const when = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric'
 // Classes that mark a movement in progress. A later update must not take them away half way.
 const MOVING = ['enter', 'changed']
 
-export type RoomView = { room: string; preview: string; time: string; current: boolean; unread: boolean }
+export type RoomView = { room: string; preview: string; time: string; current: boolean; unread: boolean; faces: Member[] }
+
+const STATE_WORDS: Record<Status, string> = { online: 'online', working: 'pracuje', approval: 'čeká na schválení', offline: 'offline' }
 
 // Everything a message carries goes in through textContent: it was written by somebody else's program.
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -14,6 +17,29 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className
   node.className = className
   node.textContent = text
   return node
+}
+
+function avatar(kind: AgentKind): HTMLElement {
+  const face = element('span', `avatar kind-${kind}`)
+  const custom = customPicture(kind)
+  if (custom) {
+    const picture = element('img')
+    picture.src = `/avatars/${custom}`
+    picture.alt = ''
+    face.append(picture)
+  } else {
+    face.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${ART[kind] ?? ART.claude}</svg>`
+  }
+  return face
+}
+
+const initial = (name: string) => [...name][0]?.toUpperCase() ?? ''
+
+/** The face beside a message: an agent's character, or a person's first letter. */
+function faceOf(from: string, kinds: Map<string, AgentKind>): HTMLElement {
+  const face = from.includes('/') ? avatar(kinds.get(from) ?? 'claude') : element('span', 'avatar', initial(from))
+  face.className = `face ${face.className}`
+  return face
 }
 
 function keyed<T extends HTMLElement>(node: T, key: string): T {
@@ -42,7 +68,7 @@ export function showNotice(target: HTMLElement, text: string): void {
   target.replaceChildren(element('p', 'empty', text))
 }
 
-function threadNodes({ messages, cursors }: History, me: string): HTMLElement[] {
+function threadNodes({ messages, cursors }: History, me: string, kinds: Map<string, AgentKind>): HTMLElement[] {
   if (!messages.length) {
     return [keyed(element('p', 'empty', 'Zatím žádné zprávy. Napiš první, uvidí ji agenti i kolegové.'), 'empty')]
   }
@@ -61,6 +87,8 @@ function threadNodes({ messages, cursors }: History, me: string): HTMLElement[] 
     const row = keyed(element('div', ['row', mine && 'mine', (!after || !sameRun(m, after)) && 'last'].filter(Boolean).join(' ')), `row:${m.seq}`)
     const bubble = element('div', 'bubble', m.text)
     bubble.title = address(m)
+    // Once per run, beside its last message; the others keep its place so the bubbles line up.
+    if (!mine) row.append(!after || !sameRun(m, after) ? faceOf(m.from, kinds) : element('span', 'face spacer'))
     row.append(bubble)
     nodes.push(row)
     if (m === lastMine) nodes.push(keyed(element('p', 'receipt', isRead(m, cursors) ? 'Přečteno' : 'Doručeno'), `receipt:${m.seq}`))
@@ -69,19 +97,25 @@ function threadNodes({ messages, cursors }: History, me: string): HTMLElement[] 
 }
 
 /** Three dots on the side where that agent's answer will land. */
-function typingNodes(agent: string, me: string): HTMLElement[] {
+function typingNodes(agent: string, me: string, kinds: Map<string, AgentKind>): HTMLElement[] {
   const mine = agent.split('/')[0] === me
   const row = keyed(element('div', mine ? 'row mine last typing' : 'row last typing'), `typing:${agent}`)
   row.setAttribute('aria-label', `${agent} píše…`)
   const bubble = element('div', 'bubble')
   bubble.title = `${agent} píše…`
   bubble.append(element('i'), element('i'), element('i'))
+  if (!mine) {
+    const face = faceOf(agent, kinds)
+    face.classList.add('writing')
+    row.append(face)
+  }
   row.append(bubble)
   return mine ? [row] : [keyed(element('p', 'sender', agent), `typist:${agent}`), row]
 }
 
 export function renderThread(target: HTMLElement, history: History, me: string, typing: string[] = []): void {
-  const wanted = [...threadNodes(history, me), ...typing.flatMap(agent => typingNodes(agent, me))]
+  const kinds = new Map(history.members.map(member => [member.agent, member.kind]))
+  const wanted = [...threadNodes(history, me, kinds), ...typing.flatMap(agent => typingNodes(agent, me, kinds))]
   if (target.dataset.live) {
     const drawn = new Set(([...target.children] as HTMLElement[]).map(child => child.dataset.key))
     for (const node of wanted) if (!drawn.has(node.dataset.key)) node.classList.add('enter')
@@ -92,6 +126,9 @@ export function renderThread(target: HTMLElement, history: History, me: string, 
     const reworded = fresh.classList.contains('receipt') && kept.textContent !== fresh.textContent
     kept.className = fresh.className
     kept.classList.add(...moving)
+    // The face moves to whichever message is last in the run.
+    const [had, has] = [kept.querySelector(':scope > .face'), fresh.querySelector(':scope > .face')]
+    if (had && has && had.outerHTML !== has.outerHTML) had.replaceWith(has)
     if (reworded) {
       kept.textContent = fresh.textContent
       kept.classList.add('changed')
@@ -100,13 +137,22 @@ export function renderThread(target: HTMLElement, history: History, me: string, 
   target.dataset.live = 'yes'
 }
 
-function roomItem({ room, preview, time, current, unread }: RoomView): HTMLElement {
+/** Who stands for a conversation in the list: up to three faces of a group, one for a pair, a letter otherwise. */
+function faceSlot(room: string, faces: Member[]): HTMLElement {
+  if (faces.length === 1) return avatar(faces[0].kind)
+  if (!faces.length) return element('span', 'avatar', initial(room))
+  const stack = element('span', 'faces')
+  stack.append(...faces.slice(0, 3).map(member => avatar(member.kind)))
+  return stack
+}
+
+function roomItem({ room, preview, time, current, unread, faces }: RoomView): HTMLElement {
   const link = element('a', current ? 'room current' : 'room')
   link.href = `#${encodeURIComponent(room)}`
   if (unread) link.setAttribute('aria-label', `${room}, nepřečtené`)
   link.append(
     element('span', unread ? 'dot' : 'dot off'),
-    element('span', 'avatar', [...room][0]?.toUpperCase() ?? ''),
+    faceSlot(room, faces),
     element('strong', '', room),
     element('time', '', time),
     element('span', 'preview', preview),
@@ -124,8 +170,13 @@ function updateRoom(kept: HTMLElement, fresh: HTMLElement): void {
   else link.removeAttribute('aria-label')
   // Field by field, so the unread dot can grow and shrink instead of being swapped.
   Array.from(link.children).forEach((part, i) => {
-    part.className = next.children[i].className
-    part.textContent = next.children[i].textContent
+    const wanted = next.children[i]
+    if (i === 1) {
+      if (part.outerHTML !== wanted.outerHTML) part.replaceWith(wanted.cloneNode(true))
+      return
+    }
+    part.className = wanted.className
+    part.textContent = wanted.textContent
   })
 }
 
@@ -141,4 +192,21 @@ export function renderRooms(list: HTMLElement, rooms: RoomView[]): void {
     const moved = was === undefined ? 0 : was - item.getBoundingClientRect().top
     if (moved) item.animate?.([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.32, .72, 0, 1)' })
   }
+}
+
+function memberItem({ agent, kind, status }: Member): HTMLElement {
+  const item = keyed(element('li', 'member'), agent)
+  item.title = agent
+  const picture = element('span', 'pic')
+  picture.append(avatar(kind), element('i', `status ${status}`))
+  item.append(picture, element('span', 'who', agent), element('span', 'state', STATE_WORDS[status]))
+  return item
+}
+
+/** Everyone in the conversation and what each is doing. */
+export function renderMembers(list: HTMLElement, members: Member[]): void {
+  patch(list, members.length ? members.map(memberItem) : [keyed(element('li', 'empty', 'Zatím tu není žádný agent'), '')], (kept, fresh) => {
+    // Only what changed, so that a pulsing dot does not start over with every report.
+    if (kept.innerHTML !== fresh.innerHTML) kept.replaceChildren(...fresh.childNodes)
+  })
 }

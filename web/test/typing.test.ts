@@ -4,7 +4,7 @@ import { typingAfter } from '../src/typing'
 
 const m = (seq: number, from: string): Message => ({ seq, room: 'r', from, kind: 'agent', to: null, text: 'x', ts: 0 })
 const history = (more: Partial<History> = {}): History =>
-  ({ messages: [m(1, 'anna/a'), m(2, 'petr/b')], cursors: [], listening: ['petr/b'], paused: false, ...more })
+  ({ messages: [m(1, 'anna/a'), m(2, 'petr/b')], cursors: [], listening: ['petr/b'], paused: false, members: [], ...more })
 const read = (agent: string, seq: number, initial = 0): ServerFrame => ({ type: 'read', room: 'r', cursor: { agent, initial, seq } })
 const after = (frame: ServerFrame, typing: string[] = [], h = history()) => [...typingAfter(new Set(typing), frame, h)]
 
@@ -28,4 +28,15 @@ it('stops when the agent finishes without answering, or its session goes away', 
   // Somebody else coming or going changes nothing.
   expect(after({ type: 'presence', room: 'r', listening: ['petr/b', 'iva/c'], joined: 'iva/c' }, ['petr/b'])).toEqual(['petr/b'])
   expect(after({ type: 'presence', room: 'r', listening: [] }, ['iva/c'], history({ listening: [] }))).toEqual(['iva/c'])
+})
+
+it('follows the reported status', () => {
+  const members = (status: 'working' | 'online' | 'approval' | 'offline') => ({ type: 'members' as const, room: 'r', members: [{ agent: 'petr/b', kind: 'claude' as const, status }] })
+  const working = history({ members: members('working').members })
+  expect(after(members('working'), ['petr/b'], working)).toEqual(['petr/b'])
+  expect(after(members('online'), ['petr/b'], working)).toEqual([])
+  expect(after(members('approval'), ['petr/b'], working)).toEqual([])
+  expect(after(members('offline'), ['petr/b'])).toEqual([])
+  // Without a report that it was working, "online" says nothing about whether it is still composing.
+  expect(after(members('online'), ['petr/b'], history({ members: members('online').members }))).toEqual(['petr/b'])
 })

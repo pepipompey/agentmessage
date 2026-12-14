@@ -1,5 +1,5 @@
-import { CLOSE_AUTH, type ClientFrame, type History, type Message, type RoomSummary, type ServerFrame } from '../../shared/protocol'
-import { renderRooms, renderThread, showNotice } from './render'
+import { CLOSE_AUTH, type ClientFrame, type History, type Member, type Message, type RoomSummary, type ServerFrame } from '../../shared/protocol'
+import { renderMembers, renderRooms, renderThread, showNotice } from './render'
 import { typingAfter } from './typing'
 
 const TOKEN_KEY = 'agentmessage.token'
@@ -52,6 +52,13 @@ const day = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' 
 const shortTime = (ts: number) => (new Date(ts).toDateString() === new Date().toDateString() ? clock : day).format(ts)
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
+/** Three or more agents make a group; a pair is shown by the other one. */
+function facesOf(members: Member[]): Member[] {
+  if (members.length >= 3) return members.slice(0, 3)
+  const other = members.find(m => m.agent.split('/')[0] !== me) ?? members[0]
+  return other ? [other] : []
+}
+
 function listRooms() {
   const read = seen()
   rooms.sort((a, b) => b.lastSeq - a.lastSeq)
@@ -61,26 +68,22 @@ function listRooms() {
     time: shortTime(r.lastTs),
     current: r.room === current,
     unread: r.room !== current && r.lastSeq > (read[r.room] ?? 0),
+    faces: facesOf(r.members),
   })))
 }
 
 function renderConversation() {
   app.classList.toggle('in-conversation', !!current)
   $('room-name').textContent = current || 'agentmessage'
-  $('room-avatar').textContent = [...current][0]?.toUpperCase() ?? ''
-  $('room-avatar').hidden = !current
   $<HTMLFormElement>('composer').hidden = !current
   if (!current || !open) {
     showNotice(thread, current ? 'Načítám…' : 'Vyber konverzaci.')
-    $('presence').textContent = ''
+    $('members').replaceChildren()
     $('paused').hidden = true
     return
   }
-  const { listening, paused } = open
-  $('presence').textContent = !listening.length ? 'Nikdo teď nenaslouchá'
-    : `${listening.join(', ')} ${listening.length > 1 ? 'naslouchají' : 'naslouchá'}`
-  $('presence').classList.toggle('live', listening.length > 0)
-  $('paused').hidden = !paused
+  renderMembers($('members'), open.members)
+  $('paused').hidden = !open.paused
   // Wide enough to still count as "at the bottom" while the previous scroll is on its way there.
   const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 160
   const behavior = thread.dataset.live && !calm.matches ? 'smooth' : 'auto'
@@ -131,8 +134,9 @@ function setTyping(next: Set<string>) {
 
 function apply(frame: ServerFrame) {
   // Worked out before the frame changes the conversation: it needs to know what had been read until now.
-  if (open && (frame.type === 'read' && frame.room === current || frame.type === 'presence' && frame.room === current
-    || frame.type === 'message' && frame.message.room === current)) setTyping(typingAfter(typing, frame, open))
+  if (open && (frame.type === 'message' ? frame.message.room : frame.type === 'ready' ? '' : frame.room) === current) {
+    setTyping(typingAfter(typing, frame, open))
+  }
   if (frame.type === 'ready') {
     me = frame.person
     retry = 1000
@@ -143,12 +147,17 @@ function apply(frame: ServerFrame) {
     const summary = rooms.find(r => r.room === message.room)
     const latest = { lastSeq: message.seq, lastTs: message.ts, lastText: message.text }
     if (summary) Object.assign(summary, latest)
-    else rooms.push({ room: message.room, paused: false, ...latest })
+    else rooms.push({ room: message.room, paused: false, members: [], ...latest })
     if (message.room === current) {
       if (open) open.messages = merge(open.messages, [message])
       else arrived.push(message)
       renderConversation()
     }
+    listRooms()
+  } else if (frame.type === 'members') {
+    const summary = rooms.find(r => r.room === frame.room)
+    if (summary) summary.members = frame.members
+    if (frame.room === current && open) { open.members = frame.members; renderConversation() }
     listRooms()
   } else if (frame.type === 'paused') {
     const summary = rooms.find(r => r.room === frame.room)

@@ -141,7 +141,7 @@ function main() {
       pong ??= setTimeout(drop, PONG_WAIT_MS);
     }, PING_MS);
     socket.addEventListener("open", () => {
-      const hello = { type: "hello", token: user.token, role: "waiter", room: project.room, agent: project.agent, since };
+      const hello = { type: "hello", token: user.token, role: "waiter", room: project.room, agent: project.agent, since, kind: "claude" };
       socket.send(JSON.stringify(hello));
     });
     socket.addEventListener("message", (event) => {

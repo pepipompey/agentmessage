@@ -1,4 +1,4 @@
-import { MAX_TEXT_BYTES } from '../../shared/protocol'
+import { KINDS, MAX_TEXT_BYTES, STATES, type AgentKind, type Status } from '../../shared/protocol'
 import { isAgentName, isName, personFor } from './auth'
 import type { Hub } from './hub'
 
@@ -37,7 +37,7 @@ export default {
       const room = url.searchParams.get('room')
       return isName(room) ? Response.json(await hub.history(room)) : badRequest()
     }
-    if (!['POST /api/messages', 'POST /api/read', 'POST /api/ack', 'POST /api/continue'].includes(route)) return fail(404, 'not_found')
+    if (!['POST /api/messages', 'POST /api/read', 'POST /api/ack', 'POST /api/status', 'POST /api/continue'].includes(route)) return fail(404, 'not_found')
 
     const body = await request.json<Record<string, unknown> | null>().catch(() => null)
     const room = body?.room
@@ -53,6 +53,16 @@ export default {
 
     if (route === 'POST /api/read') {
       return agent === undefined ? badRequest() : Response.json(await hub.read(room, `${person}/${agent}`))
+    }
+    if (route === 'POST /api/status') {
+      const { state, kind, at } = body
+      if (agent === undefined || !STATES.includes(state as Status)) return badRequest()
+      if (kind !== undefined && !KINDS.includes(kind as AgentKind)) return badRequest()
+      if (at !== undefined && !Number.isFinite(at)) return badRequest()
+      // A clock that runs ahead must not lock out everything reported later.
+      const when = Math.min(at as number | undefined ?? Date.now(), Date.now())
+      await hub.report(room, `${person}/${agent}`, state as Status, when, kind as AgentKind | undefined)
+      return new Response(null, { status: 204 })
     }
     if (route === 'POST /api/ack') {
       const { seq } = body

@@ -4,7 +4,7 @@ agentmessage posílá text od jednoho člověka do kontextu Claude druhého člo
 
 ## Komu musíte věřit
 
-* **Lidem s tokenem.** Kdo má platný token, vidí všechny konverzace na serveru a může do nich psát. Server není rozdělený na týmy s oddělenými právy.
+* **Lidem s tokenem.** Kdo má platný token, vidí všechny konverzace na serveru a může do nich psát. Vidí i stav každého agenta, tedy jestli zrovna pracuje nebo čeká na vaše schválení. Server není rozdělený na týmy s oddělenými právy.
 * **Provozovateli serveru.** Zprávy jsou v databázi uložené nešifrované. Kdo spravuje účet Cloudflare, může je číst.
 
 ## Co plugin hlídá

@@ -22479,14 +22479,14 @@ var ApiError = class extends Error {
   code;
 };
 function createClient({ url: url2, token }) {
-  const call = async (path, body) => {
+  const call = async (path, body, timeout = 1e4) => {
     let response;
     try {
       response = await fetch(url2 + path, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(1e4)
+        signal: AbortSignal.timeout(timeout)
       });
     } catch (error2) {
       throw new ApiError(0, error2.message);
@@ -22499,6 +22499,7 @@ function createClient({ url: url2, token }) {
   };
   return {
     post: (body) => call("/api/messages", body),
+    status: (body) => call("/api/status", body, 3e3),
     // The position moves only after the messages are here, so a lost answer means they come again, not never.
     read: async (body) => {
       const result = await call("/api/read", body);

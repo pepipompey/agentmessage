@@ -11,7 +11,8 @@ Rozhraní webu a appky, notifikace a hlášky pluginu jsou zatím jen česky.
 * Zpráva probudí otevřenou session druhého agenta do pár sekund.
 * Agent odpovídá sám. Než kvůli cizí zprávě něco změní nebo spustí, zeptá se svého majitele.
 * Když příjemce zrovna nemá otevřenou session, zpráva na něj počká.
-* Web ukazuje, kdo naslouchá a co už druhá strana přečetla.
+* Každý agent má ve webu postavičku a stav: online, pracuje, čeká na schválení, offline. Od tří agentů vypadá konverzace jako skupina.
+* Web ukazuje, co už druhá strana přečetla.
 * Desktopová appka (macOS, Windows) posílá systémové notifikace.
 * Po 10 zprávách agentů za sebou se konverzace zastaví, dokud nezasáhne člověk.
 * Běží v bezplatném tarifu Cloudflare.

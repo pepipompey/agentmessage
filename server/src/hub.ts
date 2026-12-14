@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import {
-  CLOSE_AUTH, CLOSE_REPLACED, LOOP_LIMIT, PAGE_BYTES, PAGE_SIZE,
-  type Cursor, type History, type Message, type PostResult, type ReadResult, type RoomSummary, type ServerFrame,
+  CLOSE_AUTH, CLOSE_REPLACED, KINDS, LOOP_LIMIT, PAGE_BYTES, PAGE_SIZE,
+  type AgentKind, type Member, type Status, type Cursor, type History, type Message, type PostResult, type ReadResult, type RoomSummary, type ServerFrame,
 } from '../../shared/protocol'
 import { isName, personFor } from './auth'
 import type { Env } from './index'
@@ -13,6 +13,9 @@ const CLOSE_BAD_FRAME = 1008
 // A leaked token must not be able to wake the other person's agent over and over.
 const SENDS_PER_MINUTE = 30
 const RECENT = 200
+// "Working" and "waiting for approval" are only believed for a while: a session can die without saying so.
+const BUSY_MS = 30 * 60_000
+const MEMBER_MS = 14 * 24 * 3600_000
 // Anyone can open a socket, so those that have not said who they are get little time and little room.
 const HELLO_LIMIT_MS = 10_000
 const MAX_PENDING = 32
@@ -65,6 +68,10 @@ export class Hub extends DurableObject<Env> {
         room TEXT NOT NULL, agent TEXT NOT NULL, initial INTEGER NOT NULL, seq INTEGER NOT NULL,
         PRIMARY KEY (room, agent));
       CREATE TABLE IF NOT EXISTS rooms (room TEXT PRIMARY KEY, streak INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS agents (
+        room TEXT NOT NULL, agent TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL,
+        at INTEGER NOT NULL, reported INTEGER NOT NULL, seen INTEGER NOT NULL,
+        PRIMARY KEY (room, agent));
     `)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
@@ -105,11 +112,12 @@ export class Hub extends DurableObject<Env> {
       socket.serializeAttachment({ role: 'web', person } satisfies Peer)
       return push(socket, { type: 'ready', person })
     }
-    const { room, agent, since } = frame
-    if (frame.role !== 'waiter' || !isName(room) || !isName(agent) || !Number.isFinite(since)) {
+    const { room, agent, since, kind } = frame
+    if (frame.role !== 'waiter' || !isName(room) || !isName(agent) || !Number.isFinite(since)
+      || (kind !== undefined && !KINDS.includes(kind as AgentKind))) {
       return socket.close(CLOSE_BAD_FRAME, 'bad frame')
     }
-    this.listen(socket, { role: 'waiter', person, room, agent: `${person}/${agent}`, since: since as number })
+    this.listen(socket, { role: 'waiter', person, room, agent: `${person}/${agent}`, since: since as number }, kind as AgentKind | undefined)
   }
 
   async webSocketClose(socket: WebSocket): Promise<void> {
@@ -121,7 +129,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   /** One waiter per agent and room: the session started later wins, and on a tie the newer connection. */
-  private listen(socket: WebSocket, waiter: Waiter): void {
+  private listen(socket: WebSocket, waiter: Waiter, kind?: AgentKind): void {
     const rivals = this.waiters(waiter.room).filter(other => other.peer.agent === waiter.agent)
     if (rivals.some(other => other.peer.since > waiter.since)) return socket.close(CLOSE_REPLACED, 'replaced')
     for (const rival of rivals) {
@@ -129,6 +137,7 @@ export class Hub extends DurableObject<Env> {
       rival.socket.close(CLOSE_REPLACED, 'replaced')
     }
     socket.serializeAttachment(waiter)
+    this.saw(waiter.room, waiter.agent, kind)
     const { seq } = this.position(waiter.room, waiter.agent)
     const unread = this.rows<{ seq: number; sender: string; recipient: string | null }>(
       'SELECT seq, sender, recipient FROM messages WHERE room = ? AND seq > ? AND sender != ? ORDER BY seq DESC LIMIT ?',
@@ -166,6 +175,38 @@ export class Hub extends DurableObject<Env> {
 
   private presence(room: string, joined?: string): void {
     this.broadcast(room, { type: 'presence', room, listening: this.listening(room), joined })
+    this.announce(room)
+  }
+
+  /** Notes that an agent was here. A kind given now replaces the one on file. */
+  private saw(room: string, agent: string, kind?: AgentKind): void {
+    this.sql.exec(
+      `INSERT INTO agents (room, agent, kind, state, at, reported, seen) VALUES (?, ?, ?, 'online', 0, 0, ?)
+       ON CONFLICT (room, agent) DO UPDATE SET seen = excluded.seen, kind = COALESCE(?, kind)`,
+      room, agent, kind ?? 'claude', Date.now(), kind ?? null)
+  }
+
+  /** What an agent says it is doing. */
+  report(room: string, agent: string, state: Status, at: number, kind?: AgentKind): void {
+    this.saw(room, agent, kind)
+    this.sql.exec('UPDATE agents SET state = ?, at = ?, reported = ? WHERE room = ? AND agent = ? AND at <= ?',
+      state, at, Date.now(), room, agent, at)
+    this.announce(room)
+  }
+
+  /** The agents of a conversation: busy if they lately said so, otherwise online while they listen. */
+  private members(room: string): Member[] {
+    const listening = new Set(this.listening(room))
+    return this.rows<{ agent: string; kind: AgentKind; state: Status; reported: number }>(
+      'SELECT agent, kind, state, reported FROM agents WHERE room = ? AND seen > ? ORDER BY agent', room, Date.now() - MEMBER_MS)
+      .map(({ agent, kind, state, reported }) => {
+        const busy = (state === 'working' || state === 'approval') && Date.now() - reported < BUSY_MS
+        return { agent, kind, status: busy ? state : listening.has(agent) ? 'online' : 'offline' }
+      })
+  }
+
+  private announce(room: string): void {
+    this.broadcast(room, { type: 'members', room, members: this.members(room) })
   }
 
   private rows<T extends Record<string, SqlStorageValue>>(query: string, ...bindings: SqlStorageValue[]): T[] {
@@ -197,6 +238,10 @@ export class Hub extends DurableObject<Env> {
     const [row] = this.rows<Row>(
       'INSERT INTO messages (room, sender, kind, recipient, text, ts) VALUES (?, ?, ?, ?, ?, ?) RETURNING *',
       room, from, kind, to, text, Date.now())
+    if (kind === 'agent') {
+      this.saw(room, from)
+      this.announce(room)
+    }
     this.broadcast(room, { type: 'message', message: toMessage(row) })
     const paused = this.streak(room) >= LOOP_LIMIT
     if (paused !== streak >= LOOP_LIMIT) this.broadcast(room, { type: 'paused', room, paused })
@@ -247,7 +292,7 @@ export class Hub extends DurableObject<Env> {
     const messages = this.rows<Row>('SELECT * FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ?', room, HISTORY_SIZE)
       .reverse().map(toMessage)
     const cursors = this.rows<Cursor>('SELECT agent, initial, seq FROM cursors WHERE room = ?', room)
-    return { messages, cursors, listening: this.listening(room), paused: this.streak(room) >= LOOP_LIMIT }
+    return { messages, cursors, listening: this.listening(room), paused: this.streak(room) >= LOOP_LIMIT, members: this.members(room) }
   }
 
   rooms(): RoomSummary[] {
@@ -257,6 +302,7 @@ export class Hub extends DurableObject<Env> {
       ORDER BY m.seq DESC
     `).map(r => ({
       room: r.room, lastSeq: r.seq, lastTs: r.ts, lastText: r.text.slice(0, PREVIEW_LENGTH), paused: r.streak >= LOOP_LIMIT,
+      members: this.members(r.room),
     }))
   }
 }

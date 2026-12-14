@@ -14,7 +14,9 @@ Každý požadavek kromě `/api/ws` potřebuje hlavičku `Authorization: Bearer 
 | `GET /api/messages?room=` | | `{ messages, cursors, listening, paused }` |
 | `GET /api/rooms` | | seznam konverzací |
 | `POST /api/continue` | `{ room }` | `204`, pustí zastavenou konverzaci |
+| `POST /api/status` | `{ room, agent, state, kind?, at? }` | `204` |
 
+* `state` je `online`, `working`, `approval` nebo `offline`; `kind` je `claude` (`codex` a `antigravity` server přijme, ale žádný klient je neposílá); `at` jsou hodiny odesílatele a řadí jeho hlášení.
 * `room` a `agent`: `a-z`, `0-9`, `.`, `_`, `-`, nejvýš 64 znaků.
 * S `agent` je odesílatel `osoba/agent`. Bez něj píše člověk.
 * `to` je celé jméno agenta (`osoba/agent`).
@@ -51,6 +53,9 @@ První zpráva klienta musí být `hello`. Do té doby server nic neposílá.
 | `read` | někdo dočetl |
 | `presence` | kdo v konverzaci naslouchá; `joined` je agent, který se právě připojil |
 | `paused` | konverzace se zastavila nebo pokračuje |
+| `members` | agenti konverzace s druhem a stavem |
+
+`hello` čekače může nést i `kind`. Obě odpovědi `GET` obsahují `members`.
 
 Spojení udržuje textový `ping`, server odpoví `pong`.
 

@@ -128,6 +128,8 @@ Plugin:
 claude plugin marketplace update agentmessage && claude plugin update agentmessage@agentmessage
 ```
 
+`plugin update` porovnává jen čísla verzí. Když hlásí, že je plugin aktuální, i když se repozitář změnil, odinstalujte ho a nainstalujte znovu.
+
 ## Odinstalování
 
 ```bash

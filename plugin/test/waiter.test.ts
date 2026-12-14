@@ -83,7 +83,7 @@ it('wakes Claude for an unread message and says who wrote it', async () => {
   expect(code).toBe(2)
   expect(stderr).toContain('od petr/eshop')
   expect(stderr).toContain('read_messages')
-  expect(hellos[0]).toMatchObject({ type: 'hello', role: 'waiter', room: 'shop', agent: 'eshop', token: 't-anna' })
+  expect(hellos[0]).toMatchObject({ type: 'hello', role: 'waiter', room: 'shop', agent: 'eshop', token: 't-anna', kind: 'claude' })
   expect(Number.isFinite(hellos[0].since)).toBe(true)
 })
 
