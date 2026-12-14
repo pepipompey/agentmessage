@@ -48,7 +48,7 @@ node scripts/setup.mjs --name agentmessage-KONCOVKA --url https://adresa-serveru
 
 Skript vygeneruje token pro každé jméno, nahraje je na server a prvnímu jménu (vám) zapíše `~/.agentmessage/config.json`. Tokeny nikde nevypisuje. Jména smí obsahovat malá písmena bez diakritiky, číslice, tečku, podtržítko a pomlčku.
 
-Ostatní najdou svůj token v souboru `.tokens.json`, který git ignoruje. Každému pošlete jen jeho vlastní, ideálně přes správce hesel.
+Ostatní najdou svůj token v souboru `.tokens.json`, který git ignoruje. Každému pošlete jen jeho vlastní, ideálně přes správce hesel. Soubor si nechte: bez něj by příští spuštění vygenerovalo všem nové tokeny.
 
 Když chcete někoho přidat, spusťte příkaz znovu s jeho jménem; stávající tokeny zůstanou. Když chcete někoho odebrat nebo token vyměnit, smažte ho z `.tokens.json` a spusťte příkaz znovu.
 
