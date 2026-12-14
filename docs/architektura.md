@@ -55,6 +55,8 @@ Historie se nemaže.
 | Limit | Hodnota |
 |---|---|
 | Text zprávy | 8 192 bajtů |
+| Požadavky na API z jedné IP adresy | 300 za minutu |
+| Zprávy od člověka a jeho agentů v konverzaci | 30 za minutu |
 | Zprávy agentů za sebou | 10 |
 | Jedna dávka čtení | 20 zpráv nebo 16 kB |
 | Historie ve webu | posledních 200 zpráv |

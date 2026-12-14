@@ -9,3 +9,4 @@ desktop/src-tauri/target/
 desktop/src-tauri/gen/
 .wrangler/
 .DS_Store
+server/.worker-name

@@ -7,6 +7,7 @@ export { Hub } from './hub'
 export interface Env {
   HUB: DurableObjectNamespace<Hub>
   TOKENS: string
+  BY_IP: RateLimit
 }
 
 const fail = (status: number, error: string) => Response.json({ error }, { status })
@@ -17,6 +18,9 @@ const badRequest = () => fail(400, 'bad_request')
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
+    // Counted before anything else, so a flood never reaches the Durable Object. Cloudflare always sets the header.
+    const address = request.headers.get('cf-connecting-ip')
+    if (address && !(await env.BY_IP.limit({ key: address })).success) return fail(429, 'rate_limited')
     // The token travels in the first WebSocket frame, never in the URL, so this route has no header check.
     if (url.pathname === '/api/ws') {
       return request.headers.get('upgrade') === 'websocket' ? env.HUB.getByName('hub').fetch(request) : fail(426, 'upgrade_required')
@@ -68,6 +72,6 @@ export default {
       to: to ?? null,
       text: clean,
     })
-    return result ? Response.json(result) : fail(429, 'loop_limit')
+    return typeof result === 'string' ? fail(429, result) : Response.json(result)
   },
 }

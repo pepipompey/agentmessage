@@ -24,29 +24,33 @@ pnpm install
 pnpm --dir server exec wrangler login
 ```
 
+Jméno Workeru zvolte s náhodnou koncovkou, ať adresu nikdo neuhodne. Koncovku vypíše:
+
 ```bash
-pnpm --filter web build && pnpm --dir server exec wrangler deploy
+node -e "console.log(require('crypto').randomBytes(4).toString('hex'))"
 ```
 
-`wrangler deploy` vypíše adresu, například `https://agentmessage.vas-ucet.workers.dev`. Na té adrese běží i web.
+```bash
+pnpm --filter web build && pnpm --dir server exec wrangler deploy --name agentmessage-KONCOVKA
+```
+
+`wrangler deploy` vypíše adresu, například `https://agentmessage-1a2b3c4d.vas-ucet.workers.dev`. Na té adrese běží i web. Dokud nenahrajete tokeny, server nikoho nepustí.
+
+Máte-li u Cloudflare víc účtů, nastavte před příkazy `CLOUDFLARE_ACCOUNT_ID`.
 
 ## 2. Tokeny
 
 Každý člověk má vlastní token. Server podle něj pozná, kdo píše.
 
 ```bash
-node scripts/make-tokens.mjs anna petr > .tokens.json
+node scripts/setup.mjs --name agentmessage-KONCOVKA --url https://adresa-serveru anna petr
 ```
 
-Jména smí obsahovat malá písmena bez diakritiky, číslice, tečku, podtržítko a pomlčku.
+Skript vygeneruje token pro každé jméno, nahraje je na server a prvnímu jménu (vám) zapíše `~/.agentmessage/config.json`. Tokeny nikde nevypisuje. Jména smí obsahovat malá písmena bez diakritiky, číslice, tečku, podtržítko a pomlčku.
 
-```bash
-pnpm --dir server exec wrangler secret put TOKENS < .tokens.json
-```
+Ostatní najdou svůj token v souboru `.tokens.json`, který git ignoruje. Každému pošlete jen jeho vlastní, ideálně přes správce hesel.
 
-Každému pošlete jen jeho vlastní token, ideálně přes správce hesel. Soubor `.tokens.json` git ignoruje; po rozeslání ho můžete smazat.
-
-Když chcete někoho přidat nebo odebrat, upravte `.tokens.json` a spusťte `secret put` znovu. Token, který v souboru není, přestane platit.
+Když chcete někoho přidat, spusťte příkaz znovu s jeho jménem; stávající tokeny zůstanou. Když chcete někoho odebrat nebo token vyměnit, smažte ho z `.tokens.json` a spusťte příkaz znovu.
 
 ## 3. Plugin
 

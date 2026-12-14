@@ -10,6 +10,9 @@ const HISTORY_SIZE = 200
 const PREVIEW_LENGTH = 200
 const MAX_UNREAD = 200
 const CLOSE_BAD_FRAME = 1008
+// A leaked token must not be able to wake the other person's agent over and over.
+const SENDS_PER_MINUTE = 30
+const RECENT = 200
 // Anyone can open a socket, so those that have not said who they are get little time and little room.
 const HELLO_LIMIT_MS = 10_000
 const MAX_PENDING = 32
@@ -171,10 +174,21 @@ export class Hub extends DurableObject<Env> {
     return this.rows<{ streak: number }>('SELECT streak FROM rooms WHERE room = ?', room)[0]?.streak ?? 0
   }
 
-  /** Returns null when agents have exchanged LOOP_LIMIT messages with no person stepping in. */
-  post({ room, from, kind, to, text }: NewMessage): PostResult | null {
+  /** How many messages this person, or their agents, wrote to the room in the last minute. */
+  private recentlySent(room: string, from: string): number {
+    const person = from.split('/')[0]
+    const [{ sent }] = this.rows<{ sent: number }>(
+      `SELECT COUNT(*) AS sent FROM (SELECT sender, ts FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ?)
+       WHERE ts > ? AND (sender = ? OR substr(sender, 1, ?) = ?)`,
+      room, RECENT, Date.now() - 60_000, person, person.length + 1, `${person}/`)
+    return sent
+  }
+
+  /** Refuses a person who writes too fast, and agents who went on for LOOP_LIMIT messages with nobody stepping in. */
+  post({ room, from, kind, to, text }: NewMessage): PostResult | 'loop_limit' | 'rate_limited' {
     const streak = this.streak(room)
-    if (kind === 'agent' && streak >= LOOP_LIMIT) return null
+    if (kind === 'agent' && streak >= LOOP_LIMIT) return 'loop_limit'
+    if (this.recentlySent(room, from) >= SENDS_PER_MINUTE) return 'rate_limited'
     this.sql.exec(
       'INSERT INTO rooms (room, streak) VALUES (?, ?) ON CONFLICT (room) DO UPDATE SET streak = excluded.streak',
       room, kind === 'agent' ? streak + 1 : 0)

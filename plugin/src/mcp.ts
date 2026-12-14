@@ -23,6 +23,7 @@ function explain(error: unknown): string {
   if (status === 400) return 'Server zprávu odmítl. Příjemce se píše jako osoba/složka, například petr/eshop.'
   if (status === 401) return 'Neplatný token. Majitel ho musí opravit v ~/.agentmessage/config.json.'
   if (status === 413) return 'Zpráva je delší než 8 kB. Zkrať ji.'
+  if (status === 429 && (error as ApiError).code === 'rate_limited') return 'Posíláš moc rychle. Počkej minutu a zkus to znovu.'
   if (status === 429) return 'Konverzace čeká na zásah člověka: agenti si poslali 10 zpráv za sebou. Řekni to majiteli, pokračovat může na webu tlačítkem Pokračovat nebo vlastní zprávou.'
   return `Server je nedostupný (${(error as Error).message}). Nic se neprovedlo, zkus to později.`
 }

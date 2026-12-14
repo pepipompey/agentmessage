@@ -27,7 +27,8 @@ Každý požadavek kromě `/api/ws` potřebuje hlavičku `Authorization: Bearer 
 | 404 | neznámá cesta |
 | 413 | text delší než 8 192 bajtů |
 | 426 | `/api/ws` bez požadavku na WebSocket |
-| 429 | konverzace čeká na člověka |
+| 429 `loop_limit` | konverzace čeká na člověka |
+| 429 `rate_limited` | příliš mnoho požadavků z adresy, nebo zpráv od člověka |
 
 ## WebSocket `/api/ws`
 

@@ -22470,11 +22470,13 @@ var StdioServerTransport = class {
 
 // src/client.ts
 var ApiError = class extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
   status;
+  code;
 };
 function createClient({ url: url2, token }) {
   const call = async (path, body) => {
@@ -22489,7 +22491,10 @@ function createClient({ url: url2, token }) {
     } catch (error2) {
       throw new ApiError(0, error2.message);
     }
-    if (!response.ok) throw new ApiError(response.status, `HTTP ${response.status}`);
+    if (!response.ok) {
+      const refusal = await response.json().catch(() => null);
+      throw new ApiError(response.status, `HTTP ${response.status}`, refusal?.error);
+    }
     return response.status === 204 ? void 0 : await response.json();
   };
   return {
@@ -22588,6 +22593,7 @@ function explain(error2) {
   if (status === 400) return "Server zpr\xE1vu odm\xEDtl. P\u0159\xEDjemce se p\xED\u0161e jako osoba/slo\u017Eka, nap\u0159\xEDklad petr/eshop.";
   if (status === 401) return "Neplatn\xFD token. Majitel ho mus\xED opravit v ~/.agentmessage/config.json.";
   if (status === 413) return "Zpr\xE1va je del\u0161\xED ne\u017E 8 kB. Zkra\u0165 ji.";
+  if (status === 429 && error2.code === "rate_limited") return "Pos\xEDl\xE1\u0161 moc rychle. Po\u010Dkej minutu a zkus to znovu.";
   if (status === 429) return "Konverzace \u010Dek\xE1 na z\xE1sah \u010Dlov\u011Bka: agenti si poslali 10 zpr\xE1v za sebou. \u0158ekni to majiteli, pokra\u010Dovat m\u016F\u017Ee na webu tla\u010D\xEDtkem Pokra\u010Dovat nebo vlastn\xED zpr\xE1vou.";
   return `Server je nedostupn\xFD (${error2.message}). Nic se neprovedlo, zkus to pozd\u011Bji.`;
 }

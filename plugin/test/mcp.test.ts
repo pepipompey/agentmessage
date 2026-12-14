@@ -114,6 +114,14 @@ it.each([
   expect(sent.text).toContain(words)
 })
 
+it('tells a rate limit apart from a paused conversation', async () => {
+  reply = { status: 429, body: { error: 'rate_limited' } }
+  const sent = await call('send_message', { text: 'ahoj' })
+  expect(sent.isError).toBe(true)
+  expect(sent.text).toContain('moc rychle')
+  expect(sent.text).not.toContain('zásah člověka')
+})
+
 it('says so when the folder is not set up', async () => {
   const stranger = await connect(mkdtempSync(join(tmpdir(), 'am-none-')))
   for (const [name, args] of [['send_message', { text: 'x' }], ['read_messages', {}]] as const) {

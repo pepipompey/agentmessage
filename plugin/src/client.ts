@@ -3,7 +3,7 @@ import type { User } from './config'
 
 /** `status` 0 means the server could not be reached at all. */
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) { super(message) }
+  constructor(readonly status: number, message: string, readonly code?: string) { super(message) }
 }
 
 export function createClient({ url, token }: User) {
@@ -19,7 +19,10 @@ export function createClient({ url, token }: User) {
     } catch (error) {
       throw new ApiError(0, (error as Error).message)
     }
-    if (!response.ok) throw new ApiError(response.status, `HTTP ${response.status}`)
+    if (!response.ok) {
+      const refusal = await response.json().catch(() => null) as { error?: string } | null
+      throw new ApiError(response.status, `HTTP ${response.status}`, refusal?.error)
+    }
     return (response.status === 204 ? undefined : await response.json()) as T
   }
   return {

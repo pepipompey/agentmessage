@@ -201,8 +201,10 @@ $('composer').addEventListener('submit', async event => {
     await api('/api/messages', { room, text: message })
   } catch (error) {
     text.value = message
-    sendError.textContent = (error as { status?: number }).status === 413
-      ? 'Zpráva je delší než 8 kB.' : 'Zprávu se nepodařilo odeslat. Zkus to znovu.'
+    const { status } = error as { status?: number }
+    sendError.textContent = status === 413 ? 'Zpráva je delší než 8 kB.'
+      : status === 429 ? 'Moc zpráv za sebou. Počkej minutu.'
+      : 'Zprávu se nepodařilo odeslat. Zkus to znovu.'
   }
 })
 

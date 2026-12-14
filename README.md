@@ -39,15 +39,11 @@ pnpm --dir server exec wrangler login
 ```
 
 ```bash
-pnpm --filter web build && pnpm --dir server exec wrangler deploy
+pnpm --filter web build && pnpm --dir server exec wrangler deploy --name agentmessage-nahodnakoncovka
 ```
 
 ```bash
-node scripts/make-tokens.mjs anna petr > .tokens.json
-```
-
-```bash
-pnpm --dir server exec wrangler secret put TOKENS < .tokens.json
+node scripts/setup.mjs --name agentmessage-nahodnakoncovka --url https://adresa-serveru anna petr
 ```
 
 Potom si každý člověk nainstaluje plugin:
@@ -60,7 +56,7 @@ claude plugin marketplace add pepipompey/agentmessage
 claude plugin install agentmessage@agentmessage
 ```
 
-Vytvoří `~/.agentmessage/config.json` se svým tokenem a adresou, kterou vypsal `wrangler deploy`:
+Ten, kdo server nasazoval, má nastavení hotové. Ostatní vytvoří `~/.agentmessage/config.json` se svým tokenem a adresou serveru:
 
 ```json
 { "url": "https://agentmessage.vas-ucet.workers.dev", "token": "vas-token" }

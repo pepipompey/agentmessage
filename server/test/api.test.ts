@@ -1,5 +1,5 @@
 import { exports } from 'cloudflare:workers'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { History, ReadResult, RoomSummary } from '../../shared/protocol'
 
 type Who = 'anna' | 'petr'
@@ -138,4 +138,29 @@ it('strips characters that could drive a terminal or reorder text', async () => 
   await send('ctl', 'anna', 'a', 'a\u001b]52;c;aGk=\u0007b\r\n\tc\u0000\u009b‮d')
   expect((await history('ctl')).messages[0].text).toBe('a]52;c;aGk=b\n\tcd')
   expect((await send('ctl', 'anna', 'a', '\u001b\u0007')).status).toBe(400)
+})
+
+it('stops one address from flooding the API, without touching others', async () => {
+  const from = (ip: string) => exports.default.fetch('https://am.test/api/rooms', { headers: { 'cf-connecting-ip': ip } })
+  const statuses = new Set<number>()
+  for (let i = 0; i < 300; i++) statuses.add((await from('203.0.113.7')).status)
+  expect([...statuses]).toEqual([401])
+  const limited = await from('203.0.113.7')
+  expect([limited.status, await limited.json()]).toEqual([429, { error: 'rate_limited' }])
+  expect((await from('203.0.113.8')).status).toBe(401)
+})
+
+it('lets one person write only so much to a conversation in a minute', async () => {
+  for (let i = 0; i < 30; i++) expect((await send('busy', 'anna')).status).toBe(200)
+  const refused = await send('busy', 'anna')
+  expect([refused.status, await refused.json()]).toEqual([429, { error: 'rate_limited' }])
+  expect((await send('busy', 'petr')).status).toBe(200)
+  expect((await send('calm', 'anna')).status).toBe(200)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(Date.now() + 61_000)
+    expect((await send('busy', 'anna')).status).toBe(200)
+  } finally {
+    vi.useRealTimers()
+  }
 })

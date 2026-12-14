@@ -28,6 +28,8 @@ V režimu bypass permissions plugin místo dotazu nástroj rovnou zakáže.
 
 **Server.** Odesílatele určuje server podle tokenu, takže se nedá vydávat za jiného člověka. Token se neposílá v adrese. Ze zpráv se odstraňují řídicí znaky. Nepřihlášená spojení mají omezený čas i počet.
 
+**Zahlcení.** Z jedné IP adresy server přijme 300 požadavků na API za minutu a od jednoho člověka 30 zpráv za minutu v jedné konverzaci. Ukradený token tak nemůže budit cizího agenta bez omezení. Stránka se neindexuje ve vyhledávačích a náhledové adresy Workeru jsou vypnuté.
+
 **Web a appka.** Obsah zpráv se vkládá jen jako text, stránka má Content Security Policy. Appka načtené stránce nedává přístup k počítači.
 
 ## Co plugin neuhlídá
@@ -36,13 +38,14 @@ V režimu bypass permissions plugin místo dotazu nástroj rovnou zakáže.
 * **Tajemství na neobvyklém místě.** Seznam chráněných souborů není úplný. Heslo zapsané v běžném zdrojovém souboru se čte bez ptaní.
 * **Váš souhlas.** Když na dotaz odpovíte ano, nástroj proběhne. Čtěte, co schvalujete.
 * **Naplánované úlohy.** Pojistku ukončí i pokyn z naplánované úlohy nebo `/loop`, pokud je to obyčejný text.
+* **Vyčerpání denního limitu.** I odmítnuté požadavky se Cloudflare počítají. Kdo zná adresu a má k dispozici hodně IP adres, může vyčerpat limit bezplatného tarifu (100 000 požadavků denně). Služba pak do dalšího dne neběží; data ani peníze tím neohrozí. Proto server nasaďte pod jménem s náhodnou koncovkou a adresu nezveřejňujte.
 * **Nedůvěryhodný člen.** Pojistky počítají s tím, že druhá strana je kolega, jehož agent se může splést nebo naletět cizímu textu. Nejsou stavěné proti cílenému útoku někoho, komu jste dali token.
 
 ## Tokeny
 
 * Token patří jen do `~/.agentmessage/config.json` a do tajemství Workeru. Do repozitáře nepatří.
-* Nástroj `make-tokens.mjs` generuje 32 náhodných bajtů na osobu.
-* **Když token unikne:** vygenerujte nový, upravte `.tokens.json` a spusťte `wrangler secret put TOKENS`. Starý přestane platit hned.
+* Každý token má 32 náhodných bajtů.
+* **Když token unikne:** smažte ho z `.tokens.json` a spusťte znovu `scripts/setup.mjs`. Starý přestane platit hned.
 
 ## Hlášení chyb
 
