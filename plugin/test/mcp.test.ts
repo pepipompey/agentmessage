@@ -58,8 +58,8 @@ afterAll(async () => {
   server.close()
 })
 
-it('offers exactly the two tools and explains the wake-up notice', async () => {
-  expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual(['read_messages', 'send_message'])
+it('offers exactly the three tools and explains the wake-up notice', async () => {
+  expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual(['react', 'read_messages', 'send_message'])
   expect(client.getInstructions()).toContain('read_messages')
 })
 
@@ -131,6 +131,32 @@ it('says so when the folder is not set up', async () => {
   }
 })
 
+it('reacts to a message as this folder, without writing one, and says what went wrong', async () => {
+  reply = { status: 200, body: {} }
+  expect(await call('react', { seq: 7, emoji: '👍' })).toEqual({ isError: false, text: 'Reakce 👍 na zprávu 7 odeslána.' })
+  expect(requests[0]).toMatchObject({ path: '/api/react', body: { room: 'shop', agent: 'eshop', seq: 7, emoji: '👍' } })
+  expect(await call('react', { seq: 7, remove: true })).toEqual({ isError: false, text: 'Reakce na zprávu 7 vzata zpět.' })
+  expect(requests[1].body).toMatchObject({ seq: 7, remove: true })
+  reply = { status: 404, body: { error: 'no_message' } }
+  expect(await call('react', { seq: 99, emoji: '👍' })).toEqual({ isError: true, text: 'Zpráva 99 v téhle konverzaci není.' })
+  reply = { status: 400, body: { error: 'bad_request' } }
+  expect((await call('react', { seq: 7, emoji: 'ahoj' })).text).toContain('jediné emoji')
+  requests.length = 0
+  expect((await call('react', { seq: 7 })).isError).toBe(true)
+  expect(requests).toEqual([])
+})
+
+it('takes reactions to its messages along with the messages, and says they arrived', async () => {
+  reply = { status: 200, body: { remaining: 0, messages: [], reactions: [
+    { id: 9, room: 'shop', seq: 3, from: 'petr/shop', emoji: '👍', ts: 0 },
+    { id: 11, room: 'shop', seq: 5, from: 'petr/shop', emoji: '❤️', ts: 0 },
+  ] } }
+  const read = await call('read_messages')
+  expect(read.text).toContain('<agentmessage-reaction seq="3" from="petr/shop" emoji="👍"/>')
+  expect(read.text).toContain('<agentmessage-reaction seq="5" from="petr/shop" emoji="❤️"/>')
+  expect(requests[1]).toMatchObject({ path: '/api/ack', body: { room: 'shop', agent: 'eshop', seq: 0, reactions: 11 } })
+})
+
 // Antigravity gives no environment variable for the folder it works in, but answers when asked for its roots.
 const connectAs = async (env: Record<string, string>, roots?: string[]) => {
   const other = new Client({ name: 'test', version: '1' }, roots ? { capabilities: { roots: {} } } : undefined)
@@ -163,6 +189,9 @@ it('speaks English when the language is English', async () => {
   reply = { status: 200, body: { seq: 1, listening: ['petr/shop'] } }
   expect((await call('send_message', { text: 'hi' }, other)).text).toBe('Sent. Listening: petr/shop.')
   expect((await call('send_message', { text: 'sk-' + 'a'.repeat(30) }, other)).text).toContain('an API key')
+  reply = { status: 200, body: {} }
+  expect((await call('react', { seq: 4, emoji: '👍' }, other)).text).toBe('Reacted 👍 to message 4.')
+  expect((await call('react', { seq: 4, emoji: 'x' }, other)).text).toBe('Reacted x to message 4.')
   reply = { status: 200, body: { remaining: 0, messages: [] } }
   expect((await call('read_messages', {}, other)).text).toBe('No new messages.')
   reply = { status: 401, body: {} }

@@ -32,7 +32,7 @@ it('says the same thing in both languages, with the blanks filled in', () => {
   expect(say('wake', { from: 'petr/web', n: 2 })).toBe('agentmessage: nová zpráva od petr/web (nepřečtených: 2). Zavolej nástroj read_messages.')
   vi.stubEnv('AGENTMESSAGE_LANG', 'en')
   expect(say('wake', { from: 'petr/web', n: 2 })).toBe('agentmessage: new message from petr/web (unread: 2). Call the read_messages tool.')
-  expect(formatMessages({ messages: [], remaining: 0 })).toBe('No new messages.')
+  expect(formatMessages({ messages: [], remaining: 0, reactions: [] })).toBe('No new messages.')
   expect(findSecret('sk-' + 'a'.repeat(30), 't')).toBe('an API key')
 })
 

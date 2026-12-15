@@ -19,7 +19,7 @@ export type Decision = {
 }
 
 export const TOOL_PREFIX = 'mcp__plugin_agentmessage_agentmessage__'
-const OWN_TOOLS = [`${TOOL_PREFIX}send_message`, `${TOOL_PREFIX}read_messages`]
+const OWN_TOOLS = [`${TOOL_PREFIX}send_message`, `${TOOL_PREFIX}read_messages`, `${TOOL_PREFIX}react`]
 const READING = ['Read', 'Grep', 'Glob', 'ToolSearch', 'TodoWrite']
 // Places where credentials usually sit. Matched against a path or a search glob.
 const SENSITIVE = /(^|[\\/])(\.env(rc)?(?![a-z])[^\\/]*|\.dev\.vars[^\\/]*|\.tokens\.json|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.?credentials(\.[a-z]+)?|secrets?\.(json|ya?ml|toml|env|txt|ini)|[^\\/]*service[-_]?account[^\\/]*\.json|sa[-_]key[^\\/]*\.json|[^\\/]*\.(pem|key|p12|pfx|jks|keystore)|id_(rsa|ed25519|ecdsa)[^\\/]*)$|(^|[\\/])\.(ssh|agentmessage|aws|kube|gnupg)([\\/]|$)/i

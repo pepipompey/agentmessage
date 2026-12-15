@@ -1,7 +1,7 @@
 import { CLOSE_AUTH, type ClientFrame, type History, type Member, type Message, type Older, type RoomSummary, type ServerFrame } from '../../shared/protocol'
 import { dateFormat, language, setLanguage, t } from './i18n'
 import { matches } from './model'
-import { renderMembers, renderRooms, renderThread, showNotice } from './render'
+import { element, renderMembers, renderRooms, renderThread, showNotice } from './render'
 import { typingAfter } from './typing'
 
 const TOKEN_KEY = 'agentmessage.token'
@@ -110,7 +110,7 @@ async function loadRoom() {
   if (!room) return
   const history = await api<History>(`/api/messages?room=${encodeURIComponent(room)}`)
   if (room !== current) return
-  open = { ...history, messages: merge(history.messages, arrived) }
+  open = { ...history, reactions: history.reactions ?? [], messages: merge(history.messages, arrived) }
   thread.scrollTop = 0
   renderConversation()
   thread.scrollTop = thread.scrollHeight
@@ -127,7 +127,7 @@ async function loadOlder() {
     const page = await api<Older>(`/api/messages?room=${encodeURIComponent(room)}&before=${first.seq}`)
     if (room !== current || !open) return
     const below = thread.scrollHeight - thread.scrollTop
-    open = { ...open, messages: merge(page.messages, open.messages), more: page.more }
+    open = { ...open, messages: merge(page.messages, open.messages), reactions: [...(page.reactions ?? []), ...open.reactions], more: page.more }
     renderConversation()
     thread.scrollTop = thread.scrollHeight - below
   } catch {
@@ -196,6 +196,13 @@ function apply(frame: ServerFrame) {
     listRooms()
   } else if (frame.type === 'deleted') {
     forget(frame.room)
+  } else if (frame.type === 'reaction') {
+    if (frame.room === current && open) {
+      // One reaction for each sender on each message: the new one replaces the old, `null` takes it back.
+      open.reactions = open.reactions.filter(r => !(r.seq === frame.seq && r.from === frame.from))
+      if (frame.emoji) open.reactions.push({ id: 0, room: frame.room, seq: frame.seq, from: frame.from, emoji: frame.emoji, ts: Date.now() })
+      renderConversation()
+    }
   } else if (frame.type === 'paused') {
     const summary = rooms.find(r => r.room === frame.room)
     if (summary) summary.paused = frame.paused
@@ -287,10 +294,40 @@ text.addEventListener('input', () => {
 })
 // Once a movement is over its class goes, so that nothing can play it a second time.
 thread.addEventListener('animationend', event => {
-  (event.target as HTMLElement).closest('.enter, .changed')?.classList.remove('enter', 'changed')
+  const target = event.target as HTMLElement
+  target.closest('.enter, .changed')?.classList.remove('enter', 'changed')
+  target.closest('.pop')?.classList.remove('pop')
 })
 
 search.addEventListener('input', listRooms)
+/** A double click on a bubble offers the six reactions Messages has; the one already chosen takes it back. */
+const TAPBACKS = ['❤️', '👍', '👎', '😂', '‼️', '❓']
+let picker: HTMLElement | null = null
+const closePicker = () => { picker?.remove(); picker = null }
+thread.addEventListener('dblclick', event => {
+  const row = (event.target as HTMLElement).closest<HTMLElement>('.row:not(.typing)')
+  const seq = Number(row?.dataset.key?.split(':')[1])
+  if (!row || !open || !event.target || !(event.target as HTMLElement).closest('.bubble') || !Number.isSafeInteger(seq)) return
+  closePicker()
+  getSelection()?.removeAllRanges()
+  const room = current
+  const mine = open.reactions.find(r => r.seq === seq && r.from === me)?.emoji
+  const bar = element('div', 'tapback-picker')
+  bar.setAttribute('role', 'group')
+  bar.append(...TAPBACKS.map(emoji => {
+    const button = element('button', emoji === mine ? 'pick chosen' : 'pick', emoji)
+    button.type = 'button'
+    button.addEventListener('click', () => {
+      closePicker()
+      api('/api/react', emoji === mine ? { room, seq, remove: true } : { room, seq, emoji }).catch(() => {})
+    })
+    return button
+  }))
+  row.append(bar)
+  picker = bar
+})
+document.addEventListener('click', event => { if (picker && !picker.contains(event.target as Node)) closePicker() })
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closePicker() })
 thread.addEventListener('scroll', () => { if (thread.scrollTop < 160) void loadOlder() })
 $('delete').addEventListener('click', () => { confirmBar.hidden = !confirmBar.hidden })
 $('confirm-no').addEventListener('click', () => { confirmBar.hidden = true })

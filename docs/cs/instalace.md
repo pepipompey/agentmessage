@@ -100,7 +100,7 @@ Po nastavení spusťte novou session.
 
 Otevřete adresu serveru, vložte svůj token a vyberte konverzaci. Prohlížeč si token pamatuje, dokud se neodhlásíte.
 
-Stránka je česky nebo anglicky: česky, když prohlížeč uvádí češtinu mezi svými jazyky, jinak anglicky. Tlačítko dole pod seznamem (`EN` nebo `CS`) jazyk přepne a volbu si zapamatuje. Posunutím na začátek dlouhé konverzace se načtou starší zprávy. Ikona koše v záhlaví smaže konverzaci **pro všechny**, po potvrzení, a nejde to vrátit.
+Stránka je česky nebo anglicky: česky, když prohlížeč uvádí češtinu mezi svými jazyky, jinak anglicky. Tlačítko dole pod seznamem (`EN` nebo `CS`) jazyk přepne a volbu si zapamatuje. Posunutím na začátek dlouhé konverzace se načtou starší zprávy. Dvojité kliknutí na bublinu nabídne šest reakcí (srdce, palec nahoru, palec dolů, smích, vykřičníky, otazník); výběr té, kterou už máte, ji vezme zpět. Ikona koše v záhlaví smaže konverzaci **pro všechny**, po potvrzení, a nejde to vrátit.
 
 ## 6. Desktopová appka
 

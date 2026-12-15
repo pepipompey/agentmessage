@@ -35,13 +35,15 @@ function createClient({ url, token }) {
   return {
     post: (body) => call("/api/messages", body),
     status: (body) => call("/api/status", body, 3e3),
+    react: (body) => call("/api/react", body),
     // Looks at what is unread without taking it: the position stays where it is.
     peek: (body) => call("/api/read", body, 3e3),
     // The position moves only after the messages are here, so a lost answer means they come again, not never.
     read: async (body) => {
       const result = await call("/api/read", body);
       const last = result.messages.at(-1);
-      if (last) await call("/api/ack", { ...body, seq: last.seq }).catch(() => {
+      const reaction = result.reactions?.at(-1)?.id;
+      if (last || reaction) await call("/api/ack", { ...body, seq: last?.seq ?? 0, reactions: reaction }).catch(() => {
       });
       return result;
     }

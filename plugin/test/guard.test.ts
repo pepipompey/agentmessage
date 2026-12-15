@@ -17,7 +17,7 @@ it('leaves tools alone when nothing foreign was read', () => {
 
 it('always lets the agent send and read messages', () => {
   for (const guarded of [false, true])
-    for (const name of ['send_message', 'read_messages'])
+    for (const name of ['send_message', 'read_messages', 'react'])
       expect(decide(pre(tool(name)), guarded)?.permissionDecision).toBe('allow')
 })
 

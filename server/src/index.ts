@@ -1,5 +1,5 @@
 import { KINDS, MAX_TEXT_BYTES, STATES, type AgentKind, type Status } from '../../shared/protocol'
-import { isAgentName, isName, personFor } from './auth'
+import { isAgentName, isEmoji, isName, personFor } from './auth'
 import type { Hub } from './hub'
 
 export { Hub } from './hub'
@@ -42,7 +42,7 @@ export default {
       if (before === null) return Response.json(await hub.history(room))
       return /^\d{1,15}$/.test(before) ? Response.json(await hub.older(room, Number(before))) : badRequest()
     }
-    if (!['POST /api/messages', 'POST /api/read', 'POST /api/ack', 'POST /api/status', 'POST /api/continue', 'POST /api/delete'].includes(route)) return fail(404, 'not_found')
+    if (!['POST /api/messages', 'POST /api/read', 'POST /api/ack', 'POST /api/status', 'POST /api/continue', 'POST /api/delete', 'POST /api/react'].includes(route)) return fail(404, 'not_found')
 
     const body = await request.json<Record<string, unknown> | null>().catch(() => null)
     const room = body?.room
@@ -69,10 +69,18 @@ export default {
       await hub.report(room, `${person}/${agent}`, state as Status, when, kind as AgentKind | undefined)
       return new Response(null, { status: 204 })
     }
+    if (route === 'POST /api/react') {
+      const { seq, emoji, remove } = body
+      if (!Number.isSafeInteger(seq) || (seq as number) < 1 || (remove !== undefined && typeof remove !== 'boolean')) return badRequest()
+      if (!remove && !isEmoji(emoji)) return badRequest()
+      const result = await hub.react(room, seq as number, agent === undefined ? person : `${person}/${agent}`, remove ? null : emoji as string)
+      return result === 'ok' ? new Response(null, { status: 204 }) : result === 'no_message' ? fail(404, 'no_message') : fail(429, 'rate_limited')
+    }
     if (route === 'POST /api/ack') {
-      const { seq } = body
+      const { seq, reactions } = body
       if (agent === undefined || !Number.isSafeInteger(seq) || (seq as number) < 0) return badRequest()
-      await hub.ack(room, `${person}/${agent}`, seq as number)
+      if (reactions !== undefined && (!Number.isSafeInteger(reactions) || (reactions as number) < 0)) return badRequest()
+      await hub.ack(room, `${person}/${agent}`, seq as number, reactions as number | undefined)
       return new Response(null, { status: 204 })
     }
 

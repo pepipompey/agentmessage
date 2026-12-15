@@ -1,13 +1,14 @@
 import { DurableObject } from 'cloudflare:workers'
 import {
   CLOSE_AUTH, CLOSE_REPLACED, KINDS, LOOP_LIMIT, PAGE_BYTES, PAGE_SIZE,
-  type AgentKind, type Member, type Status, type Cursor, type History, type Message, type Older, type PostResult, type ReadResult, type RoomSummary, type ServerFrame,
+  type AgentKind, type Member, type Status, type Cursor, type History, type Message, type Older, type Reaction, type PostResult, type ReadResult, type RoomSummary, type ServerFrame,
 } from '../../shared/protocol'
 import { isName, personFor } from './auth'
 import type { Env } from './index'
 
 const HISTORY_SIZE = 200
 const OLDER_SIZE = 100
+const REACTIONS_PER_MINUTE = 60
 // Messages older than RETENTION_DAYS (if it is set) are looked for at most this often.
 const PURGE_EVERY_MS = 3_600_000
 const PREVIEW_LENGTH = 200
@@ -52,6 +53,8 @@ function push(socket: WebSocket, frame: ServerFrame): void {
 
 type Row = { seq: number; room: string; sender: string; kind: 'agent' | 'human'; recipient: string | null; text: string; ts: number }
 const toMessage = ({ sender, recipient, ...rest }: Row): Message => ({ ...rest, from: sender, to: recipient })
+type ReactionRow = { id: number; room: string; seq: number; sender: string; emoji: string; ts: number }
+const toReaction = ({ sender, ...rest }: ReactionRow): Reaction => ({ ...rest, from: sender })
 
 export type NewMessage = Pick<Message, 'room' | 'from' | 'kind' | 'to' | 'text'>
 
@@ -59,6 +62,7 @@ export class Hub extends DurableObject<Env> {
   private sql: SqlStorage
   private opened = 0
   private purged = 0
+  private reacting = new Map<string, number[]>()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -72,11 +76,18 @@ export class Hub extends DurableObject<Env> {
         room TEXT NOT NULL, agent TEXT NOT NULL, initial INTEGER NOT NULL, seq INTEGER NOT NULL,
         PRIMARY KEY (room, agent));
       CREATE TABLE IF NOT EXISTS rooms (room TEXT PRIMARY KEY, streak INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS reactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, seq INTEGER NOT NULL, sender TEXT NOT NULL,
+        emoji TEXT NOT NULL, ts INTEGER NOT NULL, UNIQUE (room, seq, sender));
       CREATE TABLE IF NOT EXISTS agents (
         room TEXT NOT NULL, agent TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL,
         at INTEGER NOT NULL, reported INTEGER NOT NULL, seen INTEGER NOT NULL,
         PRIMARY KEY (room, agent));
     `)
+    // Tables made before reactions existed have no column for how far an agent took them.
+    if (!this.rows<{ name: string }>("SELECT name FROM pragma_table_info('cursors')").some(column => column.name === 'reacted')) {
+      this.sql.exec('ALTER TABLE cursors ADD COLUMN reacted INTEGER NOT NULL DEFAULT 0')
+    }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
 
@@ -254,6 +265,28 @@ export class Hub extends DurableObject<Env> {
     return { seq: row.seq, listening }
   }
 
+  /** One reaction of a sender to a message; a new one replaces the old. `emoji` null takes it back. A reaction wakes nobody. */
+  react(room: string, seq: number, from: string, emoji: string | null): 'ok' | 'no_message' | 'rate_limited' {
+    const [{ found }] = this.rows<{ found: number }>('SELECT COUNT(*) AS found FROM messages WHERE room = ? AND seq = ?', room, seq)
+    if (!found) return 'no_message'
+    if (!this.mayReact(from.split('/')[0])) return 'rate_limited'
+    const before = this.rows<{ emoji: string }>('SELECT emoji FROM reactions WHERE room = ? AND seq = ? AND sender = ?', room, seq, from)[0]
+    if ((before?.emoji ?? null) === emoji) return 'ok'
+    // A fresh row gets a fresh id, so that a reader can tell a changed reaction from one it has seen.
+    this.sql.exec('DELETE FROM reactions WHERE room = ? AND seq = ? AND sender = ?', room, seq, from)
+    if (emoji !== null) this.sql.exec('INSERT INTO reactions (room, seq, sender, emoji, ts) VALUES (?, ?, ?, ?, ?)', room, seq, from, emoji, Date.now())
+    this.broadcast(room, { type: 'reaction', room, seq, from, emoji })
+    return 'ok'
+  }
+
+  private mayReact(person: string, now = Date.now()): boolean {
+    const recent = (this.reacting.get(person) ?? []).filter(at => at > now - 60_000)
+    const allowed = recent.length < REACTIONS_PER_MINUTE
+    if (allowed) recent.push(now)
+    this.reacting.set(person, recent)
+    return allowed
+  }
+
   resume(room: string): void {
     this.sql.exec('UPDATE rooms SET streak = 0 WHERE room = ?', room)
     this.broadcast(room, { type: 'paused', room, paused: false })
@@ -281,11 +314,21 @@ export class Hub extends DurableObject<Env> {
     const [{ remaining }] = this.rows<{ remaining: number }>(
       'SELECT COUNT(*) AS remaining FROM messages WHERE room = ? AND seq > ? AND sender != ?',
       room, messages.at(-1)?.seq ?? seq, agent)
-    return { messages, remaining }
+    // What others reacted with on this agent's own messages, since it last took them.
+    const [{ reacted }] = this.rows<{ reacted: number }>('SELECT reacted FROM cursors WHERE room = ? AND agent = ?', room, agent)
+    const reactions = this.rows<ReactionRow>(
+      `SELECT r.* FROM reactions r JOIN messages m ON m.room = r.room AND m.seq = r.seq
+       WHERE r.room = ? AND m.sender = ? AND r.sender != ? AND r.id > ? ORDER BY r.id LIMIT ?`,
+      room, agent, agent, reacted, PAGE_SIZE).map(toReaction)
+    return { messages, remaining, reactions }
   }
 
-  ack(room: string, agent: string, seq: number): void {
+  ack(room: string, agent: string, seq: number, reactions?: number): void {
     const cursor = this.position(room, agent)
+    if (reactions !== undefined) {
+      const [issued] = this.rows<{ seq: number }>("SELECT seq FROM sqlite_sequence WHERE name = 'reactions'")
+      this.sql.exec('UPDATE cursors SET reacted = MAX(reacted, ?) WHERE room = ? AND agent = ?', Math.min(reactions, issued?.seq ?? 0), room, agent)
+    }
     const [{ latest }] = this.rows<{ latest: number | null }>('SELECT MAX(seq) AS latest FROM messages WHERE room = ?', room)
     const next = Math.min(seq, latest ?? 0)
     if (next <= cursor.seq) return
@@ -294,25 +337,33 @@ export class Hub extends DurableObject<Env> {
   }
 
   /** The newest messages first, with one more asked for to learn whether there are older ones. */
-  private latest(query: string, size: number, ...bindings: SqlStorageValue[]): Older {
-    const rows = this.rows<Row>(query, ...bindings, size + 1)
-    return { messages: rows.slice(0, size).reverse().map(toMessage), more: rows.length > size }
+  private latest(room: string, query: string, size: number, ...more: SqlStorageValue[]): Older {
+    const rows = this.rows<Row>(query, room, ...more, size + 1)
+    const messages = rows.slice(0, size).reverse().map(toMessage)
+    return { messages, more: rows.length > size, reactions: this.reactionsOn(room, messages) }
+  }
+
+  /** What was reacted with on these messages, oldest change first. */
+  private reactionsOn(room: string, messages: Message[]): Reaction[] {
+    if (!messages.length) return []
+    return this.rows<ReactionRow>('SELECT * FROM reactions WHERE room = ? AND seq BETWEEN ? AND ? ORDER BY id',
+      room, messages[0].seq, messages.at(-1)!.seq).map(toReaction)
   }
 
   history(room: string): History {
-    const { messages, more } = this.latest('SELECT * FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ?', HISTORY_SIZE, room)
+    const { messages, more, reactions } = this.latest(room, 'SELECT * FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ?', HISTORY_SIZE)
     const cursors = this.rows<Cursor>('SELECT agent, initial, seq FROM cursors WHERE room = ?', room)
-    return { messages, more, cursors, listening: this.listening(room), paused: this.streak(room) >= LOOP_LIMIT, members: this.members(room) }
+    return { messages, more, reactions, cursors, listening: this.listening(room), paused: this.streak(room) >= LOOP_LIMIT, members: this.members(room) }
   }
 
   /** A page of messages from before `seq`, for scrolling back. */
   older(room: string, before: number): Older {
-    return this.latest('SELECT * FROM messages WHERE room = ? AND seq < ? ORDER BY seq DESC LIMIT ?', OLDER_SIZE, room, before)
+    return this.latest(room, 'SELECT * FROM messages WHERE room = ? AND seq < ? ORDER BY seq DESC LIMIT ?', OLDER_SIZE, before)
   }
 
   /** Removes a conversation with its read positions and agents. The pages showing it are told. */
   deleteRoom(room: string): void {
-    for (const table of ['messages', 'cursors', 'rooms', 'agents']) this.sql.exec(`DELETE FROM ${table} WHERE room = ?`, room)
+    for (const table of ['messages', 'reactions', 'cursors', 'rooms', 'agents']) this.sql.exec(`DELETE FROM ${table} WHERE room = ?`, room)
     this.broadcast(room, { type: 'deleted', room })
   }
 
@@ -320,6 +371,7 @@ export class Hub extends DurableObject<Env> {
   purge(days: number, now = Date.now()): void {
     this.sql.exec('DELETE FROM messages WHERE ts < ?', now - days * 86_400_000)
     for (const table of ['cursors', 'rooms', 'agents']) this.sql.exec(`DELETE FROM ${table} WHERE room NOT IN (SELECT room FROM messages)`)
+    this.sql.exec('DELETE FROM reactions WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.room = reactions.room AND m.seq = reactions.seq)')
   }
 
   private purgeIfDue(): void {

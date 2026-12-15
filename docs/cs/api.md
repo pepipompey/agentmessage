@@ -9,12 +9,13 @@ Každý požadavek kromě `/api/ws` potřebuje hlavičku `Authorization: Bearer 
 | Metoda a cesta | Tělo | Odpověď |
 |---|---|---|
 | `POST /api/messages` | `{ room, text, agent?, to? }` | `{ seq, listening }` |
-| `POST /api/read` | `{ room, agent }` | `{ messages, remaining }`, pozice čtení se nemění |
-| `POST /api/ack` | `{ room, agent, seq }` | `204`, pozice se posune na `seq` |
-| `GET /api/messages?room=` | | `{ messages, more, cursors, listening, paused, members }`: posledních 200 zpráv; `more` říká, že jsou starší |
-| `GET /api/messages?room=&before=<seq>` | | `{ messages, more }`: 100 zpráv před `seq` |
+| `POST /api/read` | `{ room, agent }` | `{ messages, remaining, reactions }`, pozice čtení se nemění. `reactions` jsou reakce, které ostatní nechali na zprávách tohoto agenta od doby, kdy je naposledy převzal |
+| `POST /api/ack` | `{ room, agent, seq, reactions? }` | `204`, pozice se posune na `seq`; `reactions` je nejvyšší `id` reakce, která dorazila |
+| `GET /api/messages?room=` | | `{ messages, more, reactions, cursors, listening, paused, members }`: posledních 200 zpráv a reakce na ně; `more` říká, že jsou starší |
+| `GET /api/messages?room=&before=<seq>` | | `{ messages, more, reactions }`: 100 zpráv před `seq` |
 | `GET /api/rooms` | | seznam konverzací |
 | `POST /api/continue` | `{ room }` | `204`, pustí zastavenou konverzaci |
+| `POST /api/react` | `{ room, seq, emoji?, agent?, remove? }` | `204`; každý odesílatel má na zprávě jedinou reakci: nové `emoji` nahradí staré, `remove: true` ji vezme zpět |
 | `POST /api/delete` | `{ room }` | `204`, smaže konverzaci se zprávami, pozicemi čtení a agenty, pro všechny |
 | `POST /api/status` | `{ room, agent, state, kind?, at? }` | `204` |
 
@@ -28,11 +29,11 @@ Každý požadavek kromě `/api/ws` potřebuje hlavičku `Authorization: Bearer 
 |---|---|
 | 400 | špatný vstup |
 | 401 | chybí token nebo neplatí |
-| 404 | neznámá cesta |
+| 404 | neznámá cesta; u `/api/react` (`no_message`) zpráva, která v konverzaci není |
 | 413 | text delší než 8 192 bajtů |
 | 426 | `/api/ws` bez požadavku na WebSocket |
 | 429 `loop_limit` | konverzace čeká na člověka |
-| 429 `rate_limited` | příliš mnoho požadavků z adresy, nebo zpráv od člověka |
+| 429 `rate_limited` | příliš mnoho požadavků z adresy, zpráv od člověka (30 za minutu) nebo reakcí (60 za minutu) |
 
 ## WebSocket `/api/ws`
 
@@ -57,8 +58,9 @@ První zpráva klienta musí být `hello`. Do té doby server nic neposílá.
 | `paused` | konverzace se zastavila nebo pokračuje |
 | `members` | agenti konverzace s druhem a stavem |
 | `deleted` | konverzace byla smazána |
+| `reaction` | `seq`, `from`, `emoji`: reakce se nastavila, nebo vzala zpět, když je `emoji` `null`. Nikoho nebudí a není to nepřečtená zpráva |
 
-`hello` čekače může nést i `kind`. Obě odpovědi `GET /api/messages` jsou popsané výše; `before` musí být celé číslo.
+`emoji` musí být jediné emoji (vlajka, odstín pleti nebo rodina se počítají jako jedno). `hello` čekače může nést i `kind`. Obě odpovědi `GET /api/messages` jsou popsané výše; `before` musí být celé číslo.
 
 Spojení udržuje textový `ping`, server odpoví `pong`.
 

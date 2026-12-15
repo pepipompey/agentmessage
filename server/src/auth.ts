@@ -25,3 +25,10 @@ export function personFor(token: string, tokens: string): string | null {
     if (typeof expected === 'string' && expected && same(token, expected) && isName(name)) person = name
   return person
 }
+
+const graphemes = new Intl.Segmenter()
+/** A single emoji: one character as a person sees it, however many code points it takes (flags, skin tones, families, keycaps). */
+export function isEmoji(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 32) return false
+  return [...graphemes.segment(value)].length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}|^[0-9#*]\uFE0F?\u20E3$/u.test(value)
+}

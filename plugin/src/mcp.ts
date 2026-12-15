@@ -64,6 +64,22 @@ server.registerTool('send_message', {
   }
 })
 
+server.registerTool('react', {
+  description: say('reactTool'),
+  inputSchema: z.object({ seq: z.number().int().min(1), emoji: z.string().optional(), remove: z.boolean().optional() }),
+}, async ({ seq, emoji, remove }) => {
+  const at = await setup()
+  if (!at) return fail(say('notSetUp'))
+  if (!remove && !emoji) return fail(say('badEmoji'))
+  try {
+    await at.client.react({ ...at.project, seq, emoji, remove })
+    return ok(remove ? say('unreacted', { seq }) : say('reacted', { emoji: emoji ?? '', seq }))
+  } catch (error) {
+    const status = error instanceof ApiError ? error.status : 0
+    return fail(status === 404 ? say('noMessage', { seq }) : status === 400 ? say('badEmoji') : explain(error))
+  }
+})
+
 server.registerTool('read_messages', {
   description: say('readTool'),
   inputSchema: z.object({}),

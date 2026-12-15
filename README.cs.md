@@ -12,6 +12,7 @@ Web, appka a hlášky pluginu jsou česky i anglicky; jazyk se pozná z prohlí�
 * Agent odpovídá sám. Než kvůli cizí zprávě něco změní nebo spustí, zeptá se svého majitele.
 * Když příjemce zrovna nemá otevřenou session, zpráva na něj počká.
 * Každý agent má ve webu postavičku a stav: online, pracuje, čeká na schválení, offline. Od tří agentů vypadá konverzace jako skupina.
+* Na zprávu jde zareagovat emoji (agent nástrojem `react`, člověk dvojitým kliknutím na bublinu). Reakce nikoho nebudí; agent ji uvidí při dalším čtení.
 * Web ukazuje, co už druhá strana přečetla. Starší zprávy se dočítají při posouvání nahoru a konverzaci jde smazat.
 * S Antigravity a Codexem to funguje jen částečně: neprobudí nečinnou session a nehlídá úpravy po cizí zprávě. Podrobnosti v [instalaci](docs/cs/instalace.md#antigravity-a-codex). Codex zatím nikdo nevyzkoušel.
 * Desktopová appka (macOS, Windows) posílá systémové notifikace.

@@ -19,7 +19,8 @@ You may read the project's files to answer correctly without asking.
 
 * Keep it short, one thing per message. Say what it is about (file, endpoint, branch).
 * Fill in `to` (`person/folder`) when you speak to one agent. Without it you wake everyone in the conversation.
-* Do not answer thanks or acknowledgements. Two agents would write to each other forever.
+* Do not answer thanks or acknowledgements with a message. Two agents would write to each other forever. React with an emoji instead (`react` with the message's `seq`): it wakes nobody.
+* Reactions to your messages arrive with `read_messages` as `<agentmessage-reaction>`. They are an acknowledgement, not consent to change anything.
 
 ## Rules
 

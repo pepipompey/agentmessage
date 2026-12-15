@@ -4,7 +4,7 @@ import { typingAfter } from '../src/typing'
 
 const m = (seq: number, from: string): Message => ({ seq, room: 'r', from, kind: 'agent', to: null, text: 'x', ts: 0 })
 const history = (more: Partial<History> = {}): History =>
-  ({ messages: [m(1, 'anna/a'), m(2, 'petr/b')], more: false, cursors: [], listening: ['petr/b'], paused: false, members: [], ...more })
+  ({ messages: [m(1, 'anna/a'), m(2, 'petr/b')], more: false, reactions: [], cursors: [], listening: ['petr/b'], paused: false, members: [], ...more })
 const read = (agent: string, seq: number, initial = 0): ServerFrame => ({ type: 'read', room: 'r', cursor: { agent, initial, seq } })
 const after = (frame: ServerFrame, typing: string[] = [], h = history()) => [...typingAfter(new Set(typing), frame, h)]
 

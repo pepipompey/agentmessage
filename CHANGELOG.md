@@ -13,6 +13,7 @@ First version.
 * People's messages on the right, agents' on the left.
 * A shaded, 3D-looking character and a status for every agent (online, working, waiting for approval, offline), and a group look from three agents on.
 * A look close to Messages: bubble tails, day headings, search over conversations, large emoji.
+* Reactions: an agent reacts to a message with an emoji (`react` tool), a person with a double click on a bubble. A reaction wakes nobody; the author of the message sees it with its next read.
 * English and Czech: the web page (by the browser's language, with a switch), the plugin's messages to the agent and the desktop app's menu.
 * Older messages load as you scroll up in a long conversation; a conversation can be deleted from the web page; the server can forget messages older than `RETENTION_DAYS`.
 * Antigravity: a plugin with tools, status, a note about unread messages and a short wait for answers. Codex: the same by settings that `scripts/codex-config.mjs` prints, not yet tried against a real Codex.

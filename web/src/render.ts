@@ -1,4 +1,4 @@
-import type { AgentKind, History, Member, Message, Status } from '../../shared/protocol'
+import type { AgentKind, History, Member, Message, Reaction, Status } from '../../shared/protocol'
 import { ART, DEFS, customPicture } from './art'
 import { dateFormat, t } from './i18n'
 import { isMine, isRead } from './model'
@@ -79,6 +79,15 @@ function patch(target: HTMLElement, wanted: HTMLElement[], update: (kept: HTMLEl
   })
 }
 
+/** What was reacted with, as a small badge on the corner of the bubble: each emoji once, and how many reacted in all. */
+function tapbacks(list: Reaction[]): HTMLElement | null {
+  if (!list.length) return null
+  const badge = element('span', 'tapbacks', [...new Set(list.map(r => r.emoji))].join(''))
+  badge.title = list.map(r => `${r.emoji} ${r.from}`).join('\n')
+  if (list.length > 1) badge.append(element('small', '', String(list.length)))
+  return badge
+}
+
 const sameRun = (a: Message, b: Message) => a.from === b.from && a.to === b.to && b.ts - a.ts <= PAUSE_MS
 const address = (m: Message) => m.to ? `${m.from} → ${m.to}` : m.from
 
@@ -88,7 +97,7 @@ export function showNotice(target: HTMLElement, text: string): void {
   target.replaceChildren(element('p', 'empty', text))
 }
 
-function threadNodes({ messages, cursors }: History, me: string, kinds: Map<string, AgentKind>): HTMLElement[] {
+function threadNodes({ messages, cursors, reactions = [] }: History, me: string, kinds: Map<string, AgentKind>): HTMLElement[] {
   if (!messages.length) {
     return [keyed(element('p', 'empty', t('noMessages')), 'empty')]
   }
@@ -110,9 +119,11 @@ function threadNodes({ messages, cursors }: History, me: string, kinds: Map<stri
       nodes.push(time)
     }
     if (!mine && startsRun) nodes.push(keyed(element('p', person ? 'sender right' : 'sender', address(m)), `sender:${m.seq}`))
-    const row = keyed(element('div', ['row', person && 'right', mine && 'mine', endsRun && 'last', onlyEmoji(m.text) && 'jumbo'].filter(Boolean).join(' ')), `row:${m.seq}`)
+    const reacted = tapbacks(reactions.filter(r => r.seq === m.seq))
+    const row = keyed(element('div', ['row', person && 'right', mine && 'mine', endsRun && 'last', onlyEmoji(m.text) && 'jumbo', reacted && 'tapped'].filter(Boolean).join(' ')), `row:${m.seq}`)
     const bubble = element('div', 'bubble', m.text)
     bubble.title = address(m)
+    if (reacted) bubble.append(reacted)
     // Once per run, beside its last message; the others keep its place so the bubbles line up.
     if (!person) row.append(endsRun ? faceOf(m.from, kinds) : element('span', 'face spacer'))
     row.append(bubble)
@@ -153,6 +164,16 @@ export function renderThread(target: HTMLElement, history: History, me: string, 
     // The face moves to whichever message is last in the run.
     const [had, has] = [kept.querySelector(':scope > .face'), fresh.querySelector(':scope > .face')]
     if (had && has && had.outerHTML !== has.outerHTML) had.replaceWith(has)
+    // A reaction changes the badge on the bubble; a new one pops up, one that was only changed does not.
+    const badge = (row: Element) => row.querySelector<HTMLElement>(':scope > .bubble > .tapbacks')
+    const [oldBadge, newBadge] = [badge(kept), badge(fresh)]
+    if (oldBadge && newBadge ? oldBadge.title + oldBadge.textContent !== newBadge.title + newBadge.textContent : oldBadge !== newBadge) {
+      oldBadge?.remove()
+      if (newBadge) {
+        if (!oldBadge) newBadge.classList.add('pop')
+        kept.querySelector(':scope > .bubble')!.append(newBadge)
+      }
+    }
     // "Today" turns into "yesterday" while the page stays open.
     if (kept.tagName === 'TIME' && kept.textContent !== fresh.textContent) kept.replaceChildren(...fresh.childNodes)
     if (reworded) {

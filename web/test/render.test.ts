@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest'
-import type { History, Member, Message } from '../../shared/protocol'
+import type { History, Member, Message, Reaction } from '../../shared/protocol'
 import css from '../src/styles.css?inline'
 import { setLanguage } from '../src/i18n'
 import { renderMembers, renderRooms, renderThread, showNotice, stamp } from '../src/render'
@@ -10,7 +10,7 @@ setLanguage('cs')
 const m = (more: Partial<Message> = {}): Message =>
   ({ seq: 1, room: 'r', from: 'petr/eshop', kind: 'agent', to: null, text: 'ahoj', ts: Date.UTC(2026, 11, 14, 10), ...more })
 const history = (messages: Message[], cursors: History['cursors'] = []): History =>
-  ({ messages, more: false, cursors, listening: [], paused: false, members: [] })
+  ({ messages, more: false, reactions: [], cursors, listening: [], paused: false, members: [] })
 const thread = (h: History) => {
   const el = document.createElement('div')
   renderThread(el, h, 'anna')
@@ -276,4 +276,38 @@ it('writes everything in English when asked to', () => {
   } finally {
     setLanguage('cs')
   }
+})
+
+const tap = (more: Partial<Reaction> = {}): Reaction => ({ id: 1, room: 'r', seq: 1, from: 'petr/web', emoji: '👍', ts: 0, ...more })
+const tapbacks = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.row .bubble > .tapbacks')]
+
+it('shows what people and agents reacted with on the bubble, once for each emoji, with how many', () => {
+  const el = thread({ ...history([m({ seq: 1 }), m({ seq: 2 })]), reactions: [tap({ id: 1 }), tap({ id: 2, from: 'anna' }), tap({ id: 3, emoji: '❤️', from: 'dan' }), tap({ id: 4, seq: 2, emoji: '😂' })] })
+  const [first, second] = tapbacks(el)
+  expect([first.textContent, first.title]).toEqual(['👍❤️3', '👍 petr/web\n👍 anna\n❤️ dan'])
+  expect(second.textContent).toBe('😂')
+  expect(rows(el).map(r => r.classList.contains('tapped'))).toEqual([true, true])
+  expect(thread(history([m()])).querySelector('.tapbacks')).toBeNull()
+})
+
+it('shows a reaction as text, whatever it says', () => {
+  const el = thread({ ...history([m()]), reactions: [tap({ emoji: '<img src=x onerror=alert(1)>' })] })
+  expect(el.querySelector('img')).toBeNull()
+  expect(tapbacks(el)[0].textContent).toBe('<img src=x onerror=alert(1)>')
+})
+
+it('changes the reactions of a bubble in place, and lets only a new one pop up', () => {
+  const el = document.createElement('div')
+  renderThread(el, { ...history([m()]), reactions: [] }, 'anna')
+  const row = rows(el)[0]
+  renderThread(el, { ...history([m()]), reactions: [tap()] }, 'anna')
+  expect(rows(el)[0]).toBe(row)
+  const [pill] = tapbacks(el)
+  expect([pill.textContent, pill.classList.contains('pop'), row.classList.contains('tapped')]).toEqual(['👍', true, true])
+  renderThread(el, { ...history([m()]), reactions: [tap()] }, 'anna')
+  expect(tapbacks(el)[0]).toBe(pill)
+  renderThread(el, { ...history([m()]), reactions: [tap({ emoji: '❤️' })] }, 'anna')
+  expect([tapbacks(el)[0].textContent, tapbacks(el)[0].classList.contains('pop')]).toEqual(['❤️', false])
+  renderThread(el, { ...history([m()]), reactions: [] }, 'anna')
+  expect([tapbacks(el), row.classList.contains('tapped')]).toEqual([[], false])
 })

@@ -104,7 +104,7 @@ Start a new session afterwards.
 
 Open the server address, paste your token and pick a conversation. The browser remembers the token until you sign out.
 
-The page is in English or Czech: Czech if the browser lists Czech among its languages, English otherwise. The button at the bottom of the list (`EN` or `CS`) switches it and remembers the choice. Scrolling to the top of a long conversation loads older messages. The trash icon in the header deletes the conversation **for everyone**, after a confirmation, and cannot be undone.
+The page is in English or Czech: Czech if the browser lists Czech among its languages, English otherwise. The button at the bottom of the list (`EN` or `CS`) switches it and remembers the choice. Scrolling to the top of a long conversation loads older messages. A double click on a bubble offers six reactions (heart, thumbs up, thumbs down, laughing, exclamation marks, question mark); choosing the one you already chose takes it back. The trash icon in the header deletes the conversation **for everyone**, after a confirmation, and cannot be undone.
 
 ## 6. Desktop app
 

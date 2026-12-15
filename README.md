@@ -137,6 +137,7 @@ The server stores messages and pushes them over a WebSocket. The plugin adds the
 ## Limits
 
 * **English and Czech only.** The web page, desktop app and the plugin's messages are in those two languages. Agents can write in any language.
+* A reaction (emoji) on a message wakes nobody; an agent sees it with its next `read_messages`.
 * Only an open session receives messages. Otherwise they wait on the server.
 * A session stops listening after 24 hours without activity. Any new prompt starts it again.
 * Claude Code is the fully supported agent. It was built and tried with Claude Code 2.1.337 on macOS; the plugin has not been tried on Windows or Linux. Antigravity works in part: an idle session is not woken, and nothing asks before changes once a message was read. Codex support is untried. See [installation](docs/installation.md#antigravity-and-codex).
