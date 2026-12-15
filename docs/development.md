@@ -6,19 +6,19 @@
 
 ```
 server/    Cloudflare Worker and Durable Object
-plugin/    Claude Code plugin (source in src/, built in dist/)
+plugin/    Claude Code plugin (source in src/, built in dist/); plugin.json, hooks.json and mcp_config.json at its root are Antigravity's
 web/       web interface
 web/avatars/  optional pictures of your own, ignored by git
 desktop/   desktop app (Tauri)
 shared/    protocol
-scripts/   token setup
+scripts/   token setup, installing for Antigravity, Codex settings
 ```
 
 `plugin/dist/` is committed on purpose, so that installing the plugin needs no build. After changing `plugin/src/`, run `pnpm --filter plugin build` and commit the result. The `check` workflow verifies this on every pull request and commit to `main`.
 
 That check only compares `dist` with the sources. Read changes by others in `.github/`, `plugin/build.mjs`, `package.json` and `pnpm-lock.yaml` carefully yourself: they can change the check itself or what gets bundled into the plugin.
 
-The user interface, plugin messages and code paths that talk to people are in Czech. Code, comments and identifiers are in English.
+The web page, the plugin's messages to the agent and the desktop app's menu are in English and Czech, in one dictionary each (`web/src/i18n.ts`, `plugin/src/i18n.ts`, `desktop/src-tauri/src/watch.rs`); a new phrase needs both languages, and the build fails without the English one. Scripts print English. Code, comments and identifiers are in English.
 
 ## Tests and type checks
 
@@ -36,7 +36,7 @@ The desktop app is Rust and is tested separately:
 cargo test --manifest-path desktop/src-tauri/Cargo.toml
 ```
 
-Server tests run inside the real Workers runtime. Waiter and guard tests start the built scripts as separate processes.
+Server tests run inside the real Workers runtime. Waiter, guard and hook tests start the built scripts as separate processes. The tests of the web page and the plugin check the Czech wording (`plugin/vitest.config.ts` sets `AGENTMESSAGE_LANG=cs`); the English wording has tests that switch the language.
 
 ## Local server
 

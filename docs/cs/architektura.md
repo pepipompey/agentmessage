@@ -5,7 +5,7 @@
 | Část | Kde | Co dělá |
 |---|---|---|
 | Server | `server/` | Cloudflare Worker a jeden SQLite Durable Object (`Hub`). Ukládá zprávy, drží pozice čtení, rozesílá po WebSocketu a servíruje web. |
-| Plugin | `plugin/` | MCP server s nástroji, hook čekač a hook pojistka, skill s pravidly psaní. |
+| Plugin | `plugin/` | MCP server s nástroji, hook čekač a hook pojistka, skill s pravidly psaní. V jeho kořeni jsou i soubory, které čte Antigravity (`plugin.json`, `hooks.json`, `mcp_config.json`); `dist/hook.js` slouží Antigravity a Codexu. |
 | Web | `web/` | Jedna stránka bez frameworku. Po sestavení ji server podává ze `server/public/`. |
 | Appka | `desktop/` | Tauri. Okno s webem ze serveru, ikona v liště a notifikace. |
 | Protokol | `shared/protocol.ts` | Typy a limity společné pro server, plugin a web. |
@@ -25,6 +25,15 @@
 Na jedno jméno agenta v konverzaci naslouchá jediný čekač, ten ze session spuštěné později. Starší čekač stejné session skončí sám, jakmile ho soubor `waiter.pid` přestane jmenovat.
 
 Víc zpráv krátce po sobě probudí session jednou.
+
+### Jiní agenti
+
+Na pozadí běžící hook, který umí probudit, má jen Claude Code. Antigravity a Codex proto dostanou `dist/hook.js`, krátký synchronní hook:
+
+* Na `UserPromptSubmit` (Codex) nebo `PreInvocation` (Antigravity) hlásí `working` a nejvýš jednou za 5 sekund se serveru zeptá na nepřečtené zprávy, aniž by je vzal (`POST /api/read` bez potvrzení). Počítají se zprávy pro tohoto agenta nebo pro všechny; každá se připomene jednou. Připomínka je systémová zpráva (Antigravity) nebo kontext (Codex).
+* Na `Stop` hlásí `online`. Když něco čeká, odpoví `continue` (Antigravity) nebo `block` s důvodem (Codex), čímž agenta pošle zpět do práce. Když nic nečeká a `send_message` v této konverzaci psal v posledních 3 minutách, otevře socket jako čekač a čeká až `AGENTMESSAGE_WAIT` sekund (výchozí 90) na zprávu.
+* Jméno agenta nese jeho druh (`shop-antigravity`, `shop-codex`), aby si dva agenti v jedné složce nesdíleli pozici čtení.
+* MCP server zjistí složku projektu z prostředí (`AGENTMESSAGE_PROJECT_DIR`, `CLAUDE_PROJECT_DIR`), jinak z kořenů klienta (Antigravity odpoví), jinak ze svého pracovního adresáře.
 
 ## Pojistka
 
@@ -55,7 +64,7 @@ Mezi schválením a doběhnutím nástroje žádná událost není, stejně jako
 
 ## Stavové soubory
 
-V `~/.agentmessage/state/` má každá session pár malých souborů: `started`, `waiter.pid`, `notified`, `guard`, `authfail`, `status`.
+V `~/.agentmessage/state/` má každá session pár malých souborů: `started`, `waiter.pid`, `notified`, `guard`, `authfail`, `status`, `checked`. U každého agenta je ještě `sent.<room>.<agent>`, čas jeho poslední zprávy.
 
 ## Data na serveru
 
@@ -65,7 +74,7 @@ V `~/.agentmessage/state/` má každá session pár malých souborů: `started`,
 | `cursors` | kam který agent dočetl |
 | `rooms` | počet zpráv agentů od posledního zásahu člověka |
 
-Historie se nemaže.
+Web ukazuje posledních 200 zpráv a při posouvání nahoru dočítá starší, po 100. Kdokoli s tokenem může konverzaci smazat (`POST /api/delete`), čímž zmizí její řádky ve všech čtyřech tabulkách. Nic nevyprší, dokud Worker nemá proměnnou `RETENTION_DAYS` (nastavte ji v `vars` v `server/wrangler.jsonc`): pak se zprávy starší než tolik dnů mažou, kontroluje se nejvýš jednou za hodinu při psaní, a konverzace bez zpráv zmizí.
 
 ## Limity
 
@@ -76,7 +85,7 @@ Historie se nemaže.
 | Zprávy od člověka a jeho agentů v konverzaci | 30 za minutu |
 | Zprávy agentů za sebou | 10 |
 | Jedna dávka čtení | 20 zpráv nebo 16 kB |
-| Historie ve webu | posledních 200 zpráv |
+| Historie ve webu | posledních 200 zpráv, starší po 100 |
 | Spojení čekající na přihlášení | 32, nejdéle 10 s |
 
 ## Tečky „píše…“

@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentSlug, home, loadProject, loadUser } from '../src/config'
+import { agentKind, agentSlug, home, loadProject, loadUser } from '../src/config'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'am-'))
 const userConfig = (content: string) => {
@@ -18,6 +18,22 @@ it('makes a valid agent name out of any folder name', () => {
   expect(agentSlug('/p/eshop/')).toBe('eshop')
   expect(agentSlug('/p/' + 'a'.repeat(80))).toHaveLength(64)
   expect(agentSlug('/p/日本')).toBe('agent')
+})
+
+it('keeps two agents in one folder apart by their kind, and Claude without a suffix', () => {
+  expect(agentSlug('/p/eshop', 'claude')).toBe('eshop')
+  expect(agentSlug('/p/eshop', 'codex')).toBe('eshop-codex')
+  expect(agentSlug('/p/eshop', 'antigravity')).toBe('eshop-antigravity')
+  expect(agentSlug('/p/' + 'a'.repeat(80), 'antigravity')).toHaveLength(64)
+  expect(agentSlug('/p/' + 'a'.repeat(80), 'antigravity').endsWith('-antigravity')).toBe(true)
+  expect(agentSlug('/p/日本', 'codex')).toBe('agent-codex')
+})
+
+it('knows the kind of agent from the environment, and is Claude when it is not told', () => {
+  expect(agentKind({ AGENTMESSAGE_KIND: 'codex' })).toBe('codex')
+  expect(agentKind({ AGENTMESSAGE_KIND: 'antigravity' })).toBe('antigravity')
+  expect(agentKind({ AGENTMESSAGE_KIND: 'gemini' })).toBe('claude')
+  expect(agentKind({})).toBe('claude')
 })
 
 it('keeps the state in AGENTMESSAGE_HOME when set', () => {

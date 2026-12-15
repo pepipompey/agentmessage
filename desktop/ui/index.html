@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="cs">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,14 +9,23 @@
     body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
     main { max-width: 46ch; }
     pre { padding: 12px 14px; border-radius: 10px; background: rgba(127, 127, 127, .15); overflow-x: auto; }
+    section + section { margin-top: 32px; padding-top: 24px; border-top: 1px solid rgba(127, 127, 127, .3); }
   </style>
 </head>
 <body>
   <main>
-    <h1>Chybí nastavení</h1>
-    <p>Appka neví, kde běží server. Vytvořte soubor <code>.agentmessage/config.json</code> ve své domovské složce, stejný, jaký používá plugin:</p>
-    <pre>{ "url": "https://adresa-serveru", "token": "váš token" }</pre>
-    <p>Potom appku ukončete z ikony v liště a spusťte znovu.</p>
+    <section lang="en">
+      <h1>Setup missing</h1>
+      <p>The app does not know where the server runs. Create the file <code>.agentmessage/config.json</code> in your home folder, the same one the plugin uses:</p>
+      <pre>{ "url": "https://server-address", "token": "your token" }</pre>
+      <p>Then quit the app from the tray icon and start it again.</p>
+    </section>
+    <section lang="cs">
+      <h1>Chybí nastavení</h1>
+      <p>Appka neví, kde běží server. Vytvořte soubor <code>.agentmessage/config.json</code> ve své domovské složce, stejný, jaký používá plugin:</p>
+      <pre>{ "url": "https://adresa-serveru", "token": "váš token" }</pre>
+      <p>Potom appku ukončete z ikony v liště a spusťte znovu.</p>
+    </section>
   </main>
 </body>
 </html>

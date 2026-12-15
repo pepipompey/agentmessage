@@ -19,7 +19,9 @@ export type Status = typeof STATES[number]
 export type Member = { agent: string; kind: AgentKind; status: Status }
 // `at` is the reporter's clock, only to put its own reports in order.
 export type StatusBody = { room: string; agent: string; state: Status; kind?: AgentKind; at?: number }
-export type History = { messages: Message[]; cursors: Cursor[]; listening: string[]; paused: boolean; members: Member[] }
+// `more`: there are messages older than the first one here.
+export type History = { messages: Message[]; more: boolean; cursors: Cursor[]; listening: string[]; paused: boolean; members: Member[] }
+export type Older = { messages: Message[]; more: boolean }
 export type RoomSummary = { room: string; lastSeq: number; lastTs: number; lastText: string; paused: boolean; members: Member[] }
 export type ClientFrame =
   | { type: 'hello'; token: string; role: 'web' }
@@ -31,3 +33,4 @@ export type ServerFrame =
   | { type: 'presence'; room: string; listening: string[]; joined?: string }
   | { type: 'paused'; room: string; paused: boolean }
   | { type: 'members'; room: string; members: Member[] }
+  | { type: 'deleted'; room: string }

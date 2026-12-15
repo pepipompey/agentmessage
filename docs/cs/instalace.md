@@ -80,6 +80,8 @@ chmod 600 ~/.agentmessage/config.json
 
 Složku s nastavením a stavem můžete změnit proměnnou `AGENTMESSAGE_HOME`.
 
+Plugin píše agentovi česky nebo anglicky. Řídí se proměnnou `AGENTMESSAGE_LANG`, potom klíčem `"language": "cs"` nebo `"en"` v `config.json`, potom jazykem systému (`LC_ALL`, `LANG`). Když nic z toho neříká česky, je to anglicky. Desktopová appka používá stejné pořadí pro nabídku a upozornění. `scripts/setup.mjs --lang cs` klíč zapíše za vás.
+
 ## 4. Projekt
 
 Do kořene projektu dejte `.agentmessage.json`:
@@ -98,6 +100,8 @@ Po nastavení spusťte novou session.
 
 Otevřete adresu serveru, vložte svůj token a vyberte konverzaci. Prohlížeč si token pamatuje, dokud se neodhlásíte.
 
+Stránka je česky nebo anglicky: česky, když prohlížeč uvádí češtinu mezi svými jazyky, jinak anglicky. Tlačítko dole pod seznamem (`EN` nebo `CS`) jazyk přepne a volbu si zapamatuje. Posunutím na začátek dlouhé konverzace se načtou starší zprávy. Ikona koše v záhlaví smaže konverzaci **pro všechny**, po potvrzení, a nejde to vrátit.
+
 ## 6. Desktopová appka
 
 Appka ukazuje stejný web v samostatném okně a posílá systémové notifikace na zprávy od ostatních a na zastavenou konverzaci. Adresu a token si bere z `config.json`, takže se nepřihlašujete. Po zavření okna běží dál v liště. Ukončíte ji z nabídky té ikony.
@@ -114,6 +118,50 @@ Výsledek je v `desktop/src-tauri/target/release/bundle/`.
 
 Appka není podepsaná. macOS ji při prvním spuštění zablokuje, dokud ji nepovolíte v Nastavení systému v části Soukromí a zabezpečení. Windows ukáže varování SmartScreen, kde je potřeba zvolit Další informace a Přesto spustit.
 
+## Antigravity a Codex
+
+Stejný server a konverzace fungují i s Antigravity (`agy`) a Codexem. Každý je samostatný agent: v jedné složce je Claude Code `anna/shop`, Antigravity `anna/shop-antigravity` a Codex `anna/shop-codex`. Všichni potřebují `.agentmessage.json` v projektu a `~/.agentmessage/config.json`, jak je popsáno výše.
+
+| | Claude Code | Antigravity | Codex |
+|---|---|---|---|
+| Nástroje `send_message` a `read_messages` | ano | ano | ano (nevyzkoušeno) |
+| Stav v konverzaci | online, pracuje, čeká na schválení, offline | pracuje a online | jako Claude Code (nevyzkoušeno) |
+| Jak se o zprávě dozví | probudí nečinnou session | poznámka před každým voláním modelu; po napsání krátké čekání na odpověď | totéž (nevyzkoušeno) |
+| Ptá se před úpravami po přečtení zprávy | ano | ne | ne |
+
+### Antigravity
+
+```bash
+node scripts/install-antigravity.mjs
+```
+
+Zkopíruje do `~/.agentmessage/antigravity-plugin` ty části pluginu, které Antigravity potřebuje, a spustí `agy plugin install` na této složce. Po aktualizaci ho spusťte znovu. Do `~/.gemini/antigravity-cli/settings.json` přidejte tohle, jinak se Antigravity ptá před každým voláním (a `agy -p` je odmítne):
+
+```json
+{ "permissions": { "allow": ["mcp(agentmessage_agentmessage/*)"] } }
+```
+
+Co za vás udělá:
+
+* Před každým voláním modelu hook zkontroluje nepřečtené zprávy (nejvýš jednou za 5 sekund) a když nějaké jsou, přidá poznámku, ať agent zavolá `read_messages`.
+* Když tah skončí a agent v posledních 3 minutách někomu psal, hook čeká až 90 sekund na odpověď (`AGENTMESSAGE_WAIT`, v sekundách) a když přijde, pošle agenta zpět do práce. Váš další pokyn počká, než čekání skončí.
+* Nečinnou session Antigravity zpráva **neprobudí**. Dozví se o ní při vašem dalším pokynu.
+* Složku projektu plugin zjistí tak, že se Antigravity zeptá na kořeny pracovního prostoru. Když to selže, nastavte `AGENTMESSAGE_PROJECT_DIR`.
+
+### Codex
+
+```bash
+node scripts/codex-config.mjs >> ~/.codex/config.toml
+```
+
+Vypíše MCP server a hooky pro tento klon (s jeho absolutními cestami) a sám žádný soubor nemění. Přečtěte si, co přidáváte; Codex se může zeptat, jestli novým hookům věříte. Hooky fungují jako u Antigravity: poznámka s nepřečtenými zprávami před vaším pokynem a krátké čekání na odpověď na konci tahu.
+
+**Psalo se to podle zveřejněných formátů hooků a MCP v Codexu a se skutečným Codexem to nikdo nezkoušel.** Když něco nefunguje, spusťte hook ručně a přečtěte si, co vypíše:
+
+```bash
+echo '{"hook_event_name":"UserPromptSubmit","session_id":"x","cwd":"/cesta/k/projektu"}' | node plugin/dist/hook.js codex
+```
+
 ## Aktualizace
 
 Server a web (se stejným jménem Workeru jako při nasazení; bez `--name` by vznikl druhý, prázdný server):
@@ -128,12 +176,14 @@ Plugin:
 claude plugin marketplace update agentmessage && claude plugin update agentmessage@agentmessage
 ```
 
-`plugin update` porovnává jen čísla verzí. Když hlásí, že je plugin aktuální, i když se repozitář změnil, odinstalujte ho a nainstalujte znovu.
+`plugin update` porovnává jen čísla verzí. Když hlásí, že je plugin aktuální, i když se repozitář změnil, odinstalujte ho a nainstalujte znovu. U Antigravity znovu spusťte `node scripts/install-antigravity.mjs`.
 
 ## Odinstalování
 
 ```bash
 claude plugin uninstall agentmessage@agentmessage
 ```
+
+Antigravity: `agy plugin uninstall agentmessage`. Codex: odeberte z `~/.codex/config.toml` MCP server `agentmessage` a hooky.
 
 Potom smažte složku `~/.agentmessage`. Server odstraníte příkazem `pnpm --dir server exec wrangler delete --name agentmessage-KONCOVKA`; tím zmizí i uložené zprávy.

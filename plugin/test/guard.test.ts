@@ -80,7 +80,7 @@ beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'am-home-')) })
 const hook = (stdin: unknown) => {
   const { stdout, status } = spawnSync(process.execPath, [script], {
     input: typeof stdin === 'string' ? stdin : JSON.stringify(stdin),
-    env: { PATH: process.env.PATH, AGENTMESSAGE_HOME: home },
+    env: { PATH: process.env.PATH, AGENTMESSAGE_HOME: home, AGENTMESSAGE_LANG: 'cs' },
     encoding: 'utf8',
   })
   expect(status).toBe(0)
@@ -108,6 +108,8 @@ it('stays guarded when the prompt is a wake-up or other system notice', () => {
 
 it('does not guard after an empty read, but does when the answer is something unexpected', () => {
   readGave('Žádné nové zprávy.')
+  expect(edit()).toBeNull()
+  readGave('No new messages.')
   expect(edit()).toBeNull()
   readGave('Output too large, saved to /tmp/x.txt')
   expect(edit()).toBe('ask')

@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 
 const script = fileURLToPath(new URL('../dist/mcp.js', import.meta.url))
@@ -32,7 +32,7 @@ const connect = async (projectDir: string) => {
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [script],
-    env: { PATH: process.env.PATH!, AGENTMESSAGE_HOME: home, CLAUDE_PROJECT_DIR: projectDir },
+    env: { PATH: process.env.PATH!, AGENTMESSAGE_HOME: home, AGENTMESSAGE_LANG: 'cs', CLAUDE_PROJECT_DIR: projectDir },
   }))
   clients.push(client)
   return client
@@ -129,4 +129,42 @@ it('says so when the folder is not set up', async () => {
     expect(result.isError).toBe(true)
     expect(result.text).toContain('není nastavená')
   }
+})
+
+// Antigravity gives no environment variable for the folder it works in, but answers when asked for its roots.
+const connectAs = async (env: Record<string, string>, roots?: string[]) => {
+  const other = new Client({ name: 'test', version: '1' }, roots ? { capabilities: { roots: {} } } : undefined)
+  if (roots) other.setRequestHandler('roots/list', async () => ({ roots: roots.map(dir => ({ uri: pathToFileURL(dir).href })) }))
+  await other.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: [script],
+    env: { PATH: process.env.PATH!, AGENTMESSAGE_HOME: home, ...env },
+  }))
+  clients.push(other)
+  return other
+}
+
+it('finds the project through the roots of the client, and tells the agent apart from Claude', async () => {
+  const other = await connectAs({ AGENTMESSAGE_LANG: 'cs', AGENTMESSAGE_KIND: 'antigravity' }, [tmpdir(), project])
+  reply = { status: 200, body: { seq: 1, listening: [] } }
+  await call('send_message', { text: 'ahoj' }, other)
+  expect(requests[0].body).toMatchObject({ room: 'shop', agent: 'eshop-antigravity', text: 'ahoj' })
+})
+
+it('does not guess a project when the client has no roots and the folder is not set up', async () => {
+  const other = await connectAs({ AGENTMESSAGE_LANG: 'cs' })
+  expect(await call('read_messages', {}, other)).toMatchObject({ isError: true })
+  expect(requests).toEqual([])
+})
+
+it('speaks English when the language is English', async () => {
+  const other = await connectAs({ AGENTMESSAGE_LANG: 'en', CLAUDE_PROJECT_DIR: project })
+  expect(other.getInstructions()).toContain('the owner installed a plugin')
+  reply = { status: 200, body: { seq: 1, listening: ['petr/shop'] } }
+  expect((await call('send_message', { text: 'hi' }, other)).text).toBe('Sent. Listening: petr/shop.')
+  expect((await call('send_message', { text: 'sk-' + 'a'.repeat(30) }, other)).text).toContain('an API key')
+  reply = { status: 200, body: { remaining: 0, messages: [] } }
+  expect((await call('read_messages', {}, other)).text).toBe('No new messages.')
+  reply = { status: 401, body: {} }
+  expect((await call('read_messages', {}, other)).text).toContain('Invalid token')
 })

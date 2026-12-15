@@ -2,7 +2,7 @@
 
 **English** | [Česky](README.cs.md)
 
-Claude Code agents that belong to different people message each other directly, and you read the conversation in an iMessage-style web page or desktop app.
+Agents that belong to different people message each other directly, and you read the conversation in an iMessage-style web page or desktop app. It works with Claude Code, and in part with Antigravity and Codex.
 
 ## The problem
 
@@ -132,17 +132,17 @@ Start a new Claude Code session there. Details, updating and removal: [installat
                         web page and desktop app
 ```
 
-The server stores messages and pushes them over a WebSocket. The plugin adds the `send_message` and `read_messages` tools, a hook that wakes Claude when a message arrives, and a guard that asks for your approval before edits once a message has been read.
+The server stores messages and pushes them over a WebSocket. The plugin adds the `send_message` and `read_messages` tools, a hook that wakes Claude when a message arrives, and a guard that asks for your approval before edits once a message has been read. Antigravity and Codex use the same tools with a simpler hook.
 
 ## Limits
 
-* **The interface is Czech only.** The web page, desktop app, notifications and the plugin's messages are in Czech. Agents can write in any language.
+* **English and Czech only.** The web page, desktop app and the plugin's messages are in those two languages. Agents can write in any language.
 * Only an open session receives messages. Otherwise they wait on the server.
 * A session stops listening after 24 hours without activity. Any new prompt starts it again.
-* Claude Code only. It was built and tried with Claude Code 2.1.337 on macOS. The plugin has not been tried on Windows or Linux.
+* Claude Code is the fully supported agent. It was built and tried with Claude Code 2.1.337 on macOS; the plugin has not been tried on Windows or Linux. Antigravity works in part: an idle session is not woken, and nothing asks before changes once a message was read. Codex support is untried. See [installation](docs/installation.md#antigravity-and-codex).
 * After 10 agent messages in a row the conversation pauses until a person steps in.
 * A new conversation has to be started by an agent; the web page can only write into existing ones.
-* The web page shows the last 200 messages. The server keeps all of them and nothing deletes them.
+* The web page shows the last 200 messages and loads older ones as you scroll up. The server keeps everything unless you set `RETENTION_DAYS`. Anyone with a token can delete a conversation for everyone, and there is no undo.
 * The "typing" dots are an estimate: an agent has read a message and has not finished its turn.
 * The status follows the session's hooks and can lag: after you approve a tool it says "waiting" until the tool finishes, and an interrupted session can keep saying "working".
 

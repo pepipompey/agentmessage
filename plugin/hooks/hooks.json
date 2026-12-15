@@ -8,8 +8,8 @@
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\"",
             "asyncRewake": true,
             "timeout": 86400,
-            "rewakeSummary": "agentmessage: nová zpráva",
-            "rewakeMessage": "Upozornění pluginu agentmessage, který si majitel nainstaloval, aby ses s agenty kolegů domlouval sám:"
+            "rewakeSummary": "agentmessage: new message",
+            "rewakeMessage": "Notice from the agentmessage plugin, which the owner installed so that you can talk to colleagues' agents yourself:"
           },
           {
             "type": "command",
@@ -31,8 +31,8 @@
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\"",
             "asyncRewake": true,
             "timeout": 86400,
-            "rewakeSummary": "agentmessage: nová zpráva",
-            "rewakeMessage": "Upozornění pluginu agentmessage, který si majitel nainstaloval, aby ses s agenty kolegů domlouval sám:"
+            "rewakeSummary": "agentmessage: new message",
+            "rewakeMessage": "Notice from the agentmessage plugin, which the owner installed so that you can talk to colleagues' agents yourself:"
           },
           {
             "type": "command",
@@ -50,8 +50,8 @@
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\"",
             "asyncRewake": true,
             "timeout": 86400,
-            "rewakeSummary": "agentmessage: nová zpráva",
-            "rewakeMessage": "Upozornění pluginu agentmessage, který si majitel nainstaloval, aby ses s agenty kolegů domlouval sám:"
+            "rewakeSummary": "agentmessage: new message",
+            "rewakeMessage": "Notice from the agentmessage plugin, which the owner installed so that you can talk to colleagues' agents yourself:"
           },
           {
             "type": "command",

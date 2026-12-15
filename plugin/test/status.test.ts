@@ -39,7 +39,7 @@ beforeEach(() => {
 })
 
 const hook = (event: string, more: Record<string, unknown> = {}, dir = project) => new Promise<string>(resolve => {
-  const child = spawn(process.execPath, [script], { env: { PATH: process.env.PATH, AGENTMESSAGE_HOME: home, CLAUDE_PROJECT_DIR: dir } })
+  const child = spawn(process.execPath, [script], { env: { PATH: process.env.PATH, AGENTMESSAGE_HOME: home, AGENTMESSAGE_LANG: 'cs', CLAUDE_PROJECT_DIR: dir } })
   let output = ''
   child.stdout.on('data', d => { output += d })
   child.on('close', code => { expect(code).toBe(0); resolve(output) })

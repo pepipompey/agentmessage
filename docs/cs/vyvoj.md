@@ -4,17 +4,19 @@
 
 ```
 server/    Cloudflare Worker a Durable Object
-plugin/    plugin pro Claude Code (zdroj v src/, sestavený v dist/)
+plugin/    plugin pro Claude Code (zdroj v src/, sestavený v dist/); plugin.json, hooks.json a mcp_config.json v jeho kořeni patří Antigravity
 web/       webové rozhraní
 web/avatars/  vlastní obrázky postaviček, git je ignoruje
 desktop/   desktopová appka (Tauri)
 shared/    protokol
-scripts/   generování tokenů
+scripts/   tokeny, instalace pro Antigravity, nastavení Codexu
 ```
 
 `plugin/dist/` je v gitu schválně, aby instalace pluginu nevyžadovala sestavování. Po změně ve `plugin/src/` spusťte `pnpm --filter plugin build` a výsledek commitněte. Workflow `check` to hlídá u každého pull requestu a commitu do `main`.
 
 Kontrola hlídá jen shodu `dist` se zdroji. Změny v `.github/`, `plugin/build.mjs`, `package.json` a `pnpm-lock.yaml` od cizích lidí si přečtěte pečlivě sami, protože mohou změnit i samotnou kontrolu nebo to, co se do pluginu zabalí.
+
+Web, hlášky pluginu pro agenta a nabídka appky jsou česky i anglicky, každé v jednom slovníku (`web/src/i18n.ts`, `plugin/src/i18n.ts`, `desktop/src-tauri/src/watch.rs`); nová věta potřebuje oba jazyky, bez anglické se sestavení nepovede. Skripty vypisují anglicky. Kód, komentáře a identifikátory jsou anglicky.
 
 ## Testy a kontrola typů
 
@@ -30,7 +32,7 @@ pnpm typecheck
 cargo test --manifest-path desktop/src-tauri/Cargo.toml
 ```
 
-Testy serveru běží v opravdovém běhovém prostředí Workeru, testy čekače a pojistky spouštějí sestavené skripty jako samostatné procesy.
+Testy serveru běží v opravdovém běhovém prostředí Workeru, testy čekače, pojistky a hooku spouštějí sestavené skripty jako samostatné procesy. Testy webu a pluginu kontrolují české znění (`plugin/vitest.config.ts` nastavuje `AGENTMESSAGE_LANG=cs`); anglické znění má vlastní testy, které přepnou jazyk.
 
 ## Místní server
 

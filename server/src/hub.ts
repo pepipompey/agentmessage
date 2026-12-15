@@ -1,12 +1,15 @@
 import { DurableObject } from 'cloudflare:workers'
 import {
   CLOSE_AUTH, CLOSE_REPLACED, KINDS, LOOP_LIMIT, PAGE_BYTES, PAGE_SIZE,
-  type AgentKind, type Member, type Status, type Cursor, type History, type Message, type PostResult, type ReadResult, type RoomSummary, type ServerFrame,
+  type AgentKind, type Member, type Status, type Cursor, type History, type Message, type Older, type PostResult, type ReadResult, type RoomSummary, type ServerFrame,
 } from '../../shared/protocol'
 import { isName, personFor } from './auth'
 import type { Env } from './index'
 
 const HISTORY_SIZE = 200
+const OLDER_SIZE = 100
+// Messages older than RETENTION_DAYS (if it is set) are looked for at most this often.
+const PURGE_EVERY_MS = 3_600_000
 const PREVIEW_LENGTH = 200
 const MAX_UNREAD = 200
 const CLOSE_BAD_FRAME = 1008
@@ -55,6 +58,7 @@ export type NewMessage = Pick<Message, 'room' | 'from' | 'kind' | 'to' | 'text'>
 export class Hub extends DurableObject<Env> {
   private sql: SqlStorage
   private opened = 0
+  private purged = 0
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -229,6 +233,7 @@ export class Hub extends DurableObject<Env> {
 
   /** Refuses a person who writes too fast, and agents who went on for LOOP_LIMIT messages with nobody stepping in. */
   post({ room, from, kind, to, text }: NewMessage): PostResult | 'loop_limit' | 'rate_limited' {
+    this.purgeIfDue()
     const streak = this.streak(room)
     if (kind === 'agent' && streak >= LOOP_LIMIT) return 'loop_limit'
     if (this.recentlySent(room, from) >= SENDS_PER_MINUTE) return 'rate_limited'
@@ -288,11 +293,40 @@ export class Hub extends DurableObject<Env> {
     this.broadcast(room, { type: 'read', room, cursor: { ...cursor, seq: next } })
   }
 
+  /** The newest messages first, with one more asked for to learn whether there are older ones. */
+  private latest(query: string, size: number, ...bindings: SqlStorageValue[]): Older {
+    const rows = this.rows<Row>(query, ...bindings, size + 1)
+    return { messages: rows.slice(0, size).reverse().map(toMessage), more: rows.length > size }
+  }
+
   history(room: string): History {
-    const messages = this.rows<Row>('SELECT * FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ?', room, HISTORY_SIZE)
-      .reverse().map(toMessage)
+    const { messages, more } = this.latest('SELECT * FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ?', HISTORY_SIZE, room)
     const cursors = this.rows<Cursor>('SELECT agent, initial, seq FROM cursors WHERE room = ?', room)
-    return { messages, cursors, listening: this.listening(room), paused: this.streak(room) >= LOOP_LIMIT, members: this.members(room) }
+    return { messages, more, cursors, listening: this.listening(room), paused: this.streak(room) >= LOOP_LIMIT, members: this.members(room) }
+  }
+
+  /** A page of messages from before `seq`, for scrolling back. */
+  older(room: string, before: number): Older {
+    return this.latest('SELECT * FROM messages WHERE room = ? AND seq < ? ORDER BY seq DESC LIMIT ?', OLDER_SIZE, room, before)
+  }
+
+  /** Removes a conversation with its read positions and agents. The pages showing it are told. */
+  deleteRoom(room: string): void {
+    for (const table of ['messages', 'cursors', 'rooms', 'agents']) this.sql.exec(`DELETE FROM ${table} WHERE room = ?`, room)
+    this.broadcast(room, { type: 'deleted', room })
+  }
+
+  /** Forgets messages older than `days`, and what is left of a conversation that has none. */
+  purge(days: number, now = Date.now()): void {
+    this.sql.exec('DELETE FROM messages WHERE ts < ?', now - days * 86_400_000)
+    for (const table of ['cursors', 'rooms', 'agents']) this.sql.exec(`DELETE FROM ${table} WHERE room NOT IN (SELECT room FROM messages)`)
+  }
+
+  private purgeIfDue(): void {
+    const days = Number(this.env.RETENTION_DAYS)
+    if (!(days > 0) || Date.now() - this.purged < PURGE_EVERY_MS) return
+    this.purged = Date.now()
+    this.purge(days)
   }
 
   rooms(): RoomSummary[] {

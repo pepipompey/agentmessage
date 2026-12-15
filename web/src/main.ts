@@ -1,4 +1,5 @@
-import { CLOSE_AUTH, type ClientFrame, type History, type Member, type Message, type RoomSummary, type ServerFrame } from '../../shared/protocol'
+import { CLOSE_AUTH, type ClientFrame, type History, type Member, type Message, type Older, type RoomSummary, type ServerFrame } from '../../shared/protocol'
+import { dateFormat, language, setLanguage, t } from './i18n'
 import { matches } from './model'
 import { renderMembers, renderRooms, renderThread, showNotice } from './render'
 import { typingAfter } from './typing'
@@ -12,12 +13,14 @@ const TYPING_LIMIT_MS = 180_000
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const app = $('app'), login = $<HTMLFormElement>('login'), thread = $('thread'), roomList = $('rooms')
 const text = $<HTMLTextAreaElement>('text'), sendError = $('send-error'), search = $<HTMLInputElement>('search')
+const confirmBar = $('confirm')
 
 let me = ''
 let rooms: RoomSummary[] = []
 let current = decodeURIComponent(location.hash.slice(1))
 let open: History | null = null
 let arrived: Message[] = [] // messages that came in while the history was still loading
+let loadingOlder = false
 let typing = new Set<string>()
 const typingEnds = new Map<string, ReturnType<typeof setTimeout>>()
 let socket: WebSocket | null = null
@@ -33,7 +36,7 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
     headers: { authorization: `Bearer ${token()}` },
     body: body ? JSON.stringify(body) : undefined,
   })
-  if (response.status === 401) showLogin('Token neplatí. Zkontroluj ho a zkus to znovu.')
+  if (response.status === 401) showLogin(t('tokenInvalid'))
   if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status })
   return (response.status === 204 ? undefined : await response.json()) as T
 }
@@ -48,9 +51,7 @@ function showLogin(error = '') {
   $('login-error').textContent = error
 }
 
-const clock = new Intl.DateTimeFormat('cs-CZ', { hour: '2-digit', minute: '2-digit' })
-const day = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' })
-const shortTime = (ts: number) => (new Date(ts).toDateString() === new Date().toDateString() ? clock : day).format(ts)
+const shortTime = (ts: number) => dateFormat(new Date(ts).toDateString() === new Date().toDateString() ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'numeric' }).format(ts)
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 /** Three or more agents make a group; a pair is shown by the other one. */
@@ -66,20 +67,21 @@ function listRooms() {
   const found = rooms.filter(r => matches(search.value, r.room, r.lastText))
   renderRooms(roomList, found.map(r => ({
     room: r.room,
-    preview: r.paused ? 'Čeká na vás' : r.lastText,
+    preview: r.paused ? t('waitingForYou') : r.lastText,
     time: shortTime(r.lastTs),
     current: r.room === current,
     unread: r.room !== current && r.lastSeq > (read[r.room] ?? 0),
     faces: facesOf(r.members),
-  })), rooms.length ? 'Nic nenalezeno' : undefined)
+  })), rooms.length ? t('noMatch') : undefined)
 }
 
 function renderConversation() {
   app.classList.toggle('in-conversation', !!current)
   $('room-name').textContent = current || 'agentmessage'
   $<HTMLFormElement>('composer').hidden = !current
+  $('delete').hidden = !current
   if (!current || !open) {
-    showNotice(thread, current ? 'Načítám…' : 'Vyber konverzaci.')
+    showNotice(thread, t(current ? 'loading' : 'pick'))
     $('members').replaceChildren()
     $('paused').hidden = true
     return
@@ -102,6 +104,7 @@ async function loadRoom() {
   const room = current
   open = null
   arrived = []
+  confirmBar.hidden = true
   setTyping(new Set())
   renderConversation()
   if (!room) return
@@ -112,6 +115,36 @@ async function loadRoom() {
   renderConversation()
   thread.scrollTop = thread.scrollHeight
   listRooms()
+}
+
+/** Scrolling to the top brings in the page before the first message, without moving what is being read. */
+async function loadOlder() {
+  const first = open?.messages[0]
+  const room = current
+  if (!open?.more || !first || loadingOlder) return
+  loadingOlder = true
+  try {
+    const page = await api<Older>(`/api/messages?room=${encodeURIComponent(room)}&before=${first.seq}`)
+    if (room !== current || !open) return
+    const below = thread.scrollHeight - thread.scrollTop
+    open = { ...open, messages: merge(page.messages, open.messages), more: page.more }
+    renderConversation()
+    thread.scrollTop = thread.scrollHeight - below
+  } catch {
+    // The next scroll tries again.
+  } finally {
+    loadingOlder = false
+  }
+}
+
+/** A conversation that is gone: from the list, and from the screen if it was the open one. */
+function forget(room: string) {
+  rooms = rooms.filter(r => r.room !== room)
+  listRooms()
+  if (room === current) {
+    open = null
+    location.hash = ''
+  }
 }
 
 async function refresh() {
@@ -143,7 +176,7 @@ function apply(frame: ServerFrame) {
     me = frame.person
     retry = 1000
     $('status').textContent = ''
-    refresh().catch(() => { $('status').textContent = 'Nepodařilo se načíst konverzace.' })
+    refresh().catch(() => { $('status').textContent = t('loadFailed') })
   } else if (frame.type === 'message') {
     const { message } = frame
     const summary = rooms.find(r => r.room === message.room)
@@ -161,6 +194,8 @@ function apply(frame: ServerFrame) {
     if (summary) summary.members = frame.members
     if (frame.room === current && open) { open.members = frame.members; renderConversation() }
     listRooms()
+  } else if (frame.type === 'deleted') {
+    forget(frame.room)
   } else if (frame.type === 'paused') {
     const summary = rooms.find(r => r.room === frame.room)
     if (summary) summary.paused = frame.paused
@@ -185,8 +220,8 @@ function connect() {
     clearTimeout(pong)
     ws.close()
     if (socket !== ws) return
-    if (code === CLOSE_AUTH) return showLogin('Token neplatí. Zkontroluj ho a zkus to znovu.')
-    $('status').textContent = 'Spojení vypadlo, připojuji se…'
+    if (code === CLOSE_AUTH) return showLogin(t('tokenInvalid'))
+    $('status').textContent = t('connectionLost')
     setTimeout(() => { if (socket === ws) connect() }, retry)
     retry = Math.min(retry * 2, 30_000)
   }
@@ -235,9 +270,7 @@ $('composer').addEventListener('submit', async event => {
     text.value = message
     $('composer').classList.add('has-text')
     const { status } = error as { status?: number }
-    sendError.textContent = status === 413 ? 'Zpráva je delší než 8 kB.'
-      : status === 429 ? 'Moc zpráv za sebou. Počkej minutu.'
-      : 'Zprávu se nepodařilo odeslat. Zkus to znovu.'
+    sendError.textContent = t(status === 413 ? 'tooLong' : status === 429 ? 'tooMany' : 'sendFailed')
   }
 })
 
@@ -258,6 +291,19 @@ thread.addEventListener('animationend', event => {
 })
 
 search.addEventListener('input', listRooms)
+thread.addEventListener('scroll', () => { if (thread.scrollTop < 160) void loadOlder() })
+$('delete').addEventListener('click', () => { confirmBar.hidden = !confirmBar.hidden })
+$('confirm-no').addEventListener('click', () => { confirmBar.hidden = true })
+$('confirm-yes').addEventListener('click', async () => {
+  const room = current
+  confirmBar.hidden = true
+  try {
+    await api('/api/delete', { room })
+    forget(room)
+  } catch {
+    sendError.textContent = t('deleteFailed')
+  }
+})
 $('resume').addEventListener('click', () => api('/api/continue', { room: current }))
 $('logout').addEventListener('click', () => showLogin())
 $('back').addEventListener('click', () => { location.hash = '' })
@@ -267,5 +313,13 @@ window.addEventListener('hashchange', () => {
   listRooms()
   loadRoom()
 })
+$('language').addEventListener('click', () => {
+  setLanguage(language() === 'cs' ? 'en' : 'cs', true)
+  // Everything on the page was drawn in the old language.
+  location.reload()
+})
+$('language').textContent = language() === 'cs' ? 'EN' : 'CS'
+// Marks the page with its language and fills in the texts that index.html leaves empty.
+setLanguage(language())
 
 start()

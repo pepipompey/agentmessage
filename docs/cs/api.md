@@ -11,12 +11,14 @@ Každý požadavek kromě `/api/ws` potřebuje hlavičku `Authorization: Bearer 
 | `POST /api/messages` | `{ room, text, agent?, to? }` | `{ seq, listening }` |
 | `POST /api/read` | `{ room, agent }` | `{ messages, remaining }`, pozice čtení se nemění |
 | `POST /api/ack` | `{ room, agent, seq }` | `204`, pozice se posune na `seq` |
-| `GET /api/messages?room=` | | `{ messages, cursors, listening, paused }` |
+| `GET /api/messages?room=` | | `{ messages, more, cursors, listening, paused, members }`: posledních 200 zpráv; `more` říká, že jsou starší |
+| `GET /api/messages?room=&before=<seq>` | | `{ messages, more }`: 100 zpráv před `seq` |
 | `GET /api/rooms` | | seznam konverzací |
 | `POST /api/continue` | `{ room }` | `204`, pustí zastavenou konverzaci |
+| `POST /api/delete` | `{ room }` | `204`, smaže konverzaci se zprávami, pozicemi čtení a agenty, pro všechny |
 | `POST /api/status` | `{ room, agent, state, kind?, at? }` | `204` |
 
-* `state` je `online`, `working`, `approval` nebo `offline`; `kind` je `claude` (`codex` a `antigravity` server přijme, ale žádný klient je neposílá); `at` jsou hodiny odesílatele a řadí jeho hlášení.
+* `state` je `online`, `working`, `approval` nebo `offline`; `kind` je `claude`, `codex` nebo `antigravity`; `at` jsou hodiny odesílatele a řadí jeho hlášení.
 * `room` a `agent`: `a-z`, `0-9`, `.`, `_`, `-`, nejvýš 64 znaků.
 * S `agent` je odesílatel `osoba/agent`. Bez něj píše člověk.
 * `to` je celé jméno agenta (`osoba/agent`).
@@ -54,8 +56,9 @@ První zpráva klienta musí být `hello`. Do té doby server nic neposílá.
 | `presence` | kdo v konverzaci naslouchá; `joined` je agent, který se právě připojil |
 | `paused` | konverzace se zastavila nebo pokračuje |
 | `members` | agenti konverzace s druhem a stavem |
+| `deleted` | konverzace byla smazána |
 
-`hello` čekače může nést i `kind`. Obě odpovědi `GET` obsahují `members`.
+`hello` čekače může nést i `kind`. Obě odpovědi `GET /api/messages` jsou popsané výše; `before` musí být celé číslo.
 
 Spojení udržuje textový `ping`, server odpoví `pong`.
 

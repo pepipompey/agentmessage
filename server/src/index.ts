@@ -8,6 +8,8 @@ export interface Env {
   HUB: DurableObjectNamespace<Hub>
   TOKENS: string
   BY_IP: RateLimit
+  /** Optional: messages older than this many days are deleted. Unset means they are kept. */
+  RETENTION_DAYS?: string
 }
 
 const fail = (status: number, error: string) => Response.json({ error }, { status })
@@ -35,16 +37,19 @@ export default {
     if (route === 'GET /api/rooms') return Response.json(await hub.rooms())
     if (route === 'GET /api/messages') {
       const room = url.searchParams.get('room')
-      return isName(room) ? Response.json(await hub.history(room)) : badRequest()
+      if (!isName(room)) return badRequest()
+      const before = url.searchParams.get('before')
+      if (before === null) return Response.json(await hub.history(room))
+      return /^\d{1,15}$/.test(before) ? Response.json(await hub.older(room, Number(before))) : badRequest()
     }
-    if (!['POST /api/messages', 'POST /api/read', 'POST /api/ack', 'POST /api/status', 'POST /api/continue'].includes(route)) return fail(404, 'not_found')
+    if (!['POST /api/messages', 'POST /api/read', 'POST /api/ack', 'POST /api/status', 'POST /api/continue', 'POST /api/delete'].includes(route)) return fail(404, 'not_found')
 
     const body = await request.json<Record<string, unknown> | null>().catch(() => null)
     const room = body?.room
     if (!body || !isName(room)) return badRequest()
 
-    if (route === 'POST /api/continue') {
-      await hub.resume(room)
+    if (route === 'POST /api/continue' || route === 'POST /api/delete') {
+      await (route === 'POST /api/delete' ? hub.deleteRoom(room) : hub.resume(room))
       return new Response(null, { status: 204 })
     }
 

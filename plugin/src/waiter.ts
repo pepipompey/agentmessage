@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { CLOSE_AUTH, CLOSE_REPLACED, type ClientFrame, type ServerFrame } from '../../shared/protocol'
 import { loadProject, loadUser } from './config'
+import { say } from './i18n'
 import { readState, removeState, writeState } from './state'
 
 const PING_MS = Number(process.env.AGENTMESSAGE_PING_MS) || 30_000
@@ -51,14 +52,14 @@ function main(): void {
     // A short pause so that a burst of messages wakes Claude once, with the right count.
     setTimeout(() => {
       writeState(session, 'notified', String(newest()))
-      wakeWith(`agentmessage: nová zpráva od ${unread.get(newest())} (nepřečtených: ${unread.size}). Zavolej nástroj read_messages.`)
+      wakeWith(say('wake', { from: unread.get(newest()) ?? '', n: unread.size }))
     }, BATCH_MS)
   }
 
   const badToken = () => {
     if (readState(session, 'authfail') !== null) return process.exit(0)
     writeState(session, 'authfail', '1')
-    wakeWith('agentmessage: server odmítl token. Zprávy nepřijdou, dokud ho majitel neopraví v ~/.agentmessage/config.json. Řekni mu to.')
+    wakeWith(say('wakeBadToken'))
   }
 
   let retry = FIRST_RETRY_MS

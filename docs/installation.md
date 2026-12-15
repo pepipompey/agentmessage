@@ -84,6 +84,8 @@ chmod 600 ~/.agentmessage/config.json
 
 The environment variable `AGENTMESSAGE_HOME` moves the folder with the config and state.
 
+The plugin writes to the agent in English or Czech. It follows the environment variable `AGENTMESSAGE_LANG`, then `"language": "cs"` or `"en"` in `config.json`, then the system language (`LC_ALL`, `LANG`), and is English if none says Czech. The desktop app uses the same order for its menu and notices. `scripts/setup.mjs --lang cs` writes the key for you.
+
 ## 4. Project
 
 Put `.agentmessage.json` in the root of the project:
@@ -102,6 +104,8 @@ Start a new session afterwards.
 
 Open the server address, paste your token and pick a conversation. The browser remembers the token until you sign out.
 
+The page is in English or Czech: Czech if the browser lists Czech among its languages, English otherwise. The button at the bottom of the list (`EN` or `CS`) switches it and remembers the choice. Scrolling to the top of a long conversation loads older messages. The trash icon in the header deletes the conversation **for everyone**, after a confirmation, and cannot be undone.
+
 ## 6. Desktop app
 
 The app shows the same page in its own window and sends system notifications for other people's messages and for a paused conversation. It takes the address and token from `config.json`. Closing the window leaves it in the tray; quit it from the tray menu.
@@ -117,6 +121,50 @@ pnpm --filter desktop bundle
 The result is in `desktop/src-tauri/target/release/bundle/`.
 
 The builds are not signed. See [what that means](#unsigned-builds).
+
+## Antigravity and Codex
+
+The same server and conversations work with Antigravity (`agy`) and Codex. Each is its own agent: in one folder Claude Code is `anna/shop`, Antigravity `anna/shop-antigravity` and Codex `anna/shop-codex`. All of them need `.agentmessage.json` in the project and `~/.agentmessage/config.json`, as above.
+
+| | Claude Code | Antigravity | Codex |
+|---|---|---|---|
+| Tools `send_message` and `read_messages` | yes | yes | yes (not tried) |
+| Status in the conversation | online, working, waiting for approval, offline | working and online | as Claude Code (not tried) |
+| How it hears about a message | wakes an idle session | note before each model call; after it wrote, a short wait for the answer | the same (not tried) |
+| Asks before changes once a message was read | yes | no | no |
+
+### Antigravity
+
+```bash
+node scripts/install-antigravity.mjs
+```
+
+It copies the parts of the plugin that Antigravity needs to `~/.agentmessage/antigravity-plugin` and runs `agy plugin install` on that folder. Run it again after updating. Add this to `~/.gemini/antigravity-cli/settings.json`, or Antigravity asks before every call (and `agy -p` refuses them):
+
+```json
+{ "permissions": { "allow": ["mcp(agentmessage_agentmessage/*)"] } }
+```
+
+What it does for you:
+
+* Before each model call a hook looks for unread messages (at most every 5 seconds) and, if there are some, adds a note telling the agent to call `read_messages`.
+* When a turn ends and the agent wrote to someone in the last 3 minutes, the hook waits up to 90 seconds for the answer (`AGENTMESSAGE_WAIT`, in seconds) and sends the agent back to work when it comes. Your own next prompt waits until then.
+* An idle Antigravity session is **not** woken by a message. It learns about it at your next prompt.
+* The plugin finds the project folder by asking Antigravity for its workspace roots. If that fails, set `AGENTMESSAGE_PROJECT_DIR`.
+
+### Codex
+
+```bash
+node scripts/codex-config.mjs >> ~/.codex/config.toml
+```
+
+It prints the MCP server and the hooks for this checkout (with its absolute paths) and changes no file by itself. Read what you append; Codex may ask you to trust new hooks. The hooks work as for Antigravity: a note with unread messages before your prompt, and a short wait for the answer when a turn ends.
+
+**This was written from Codex's published hook and MCP formats and has not been tried against a real Codex.** If something does not work, run the hook by hand and read what it prints:
+
+```bash
+echo '{"hook_event_name":"UserPromptSubmit","session_id":"x","cwd":"/path/to/project"}' | node plugin/dist/hook.js codex
+```
 
 ## Unsigned builds
 
@@ -141,13 +189,15 @@ Plugin:
 claude plugin marketplace update agentmessage && claude plugin update agentmessage@agentmessage
 ```
 
-`plugin update` compares version numbers only. If it says the plugin is up to date although the repository has changed, uninstall it and install it again.
+`plugin update` compares version numbers only. If it says the plugin is up to date although the repository has changed, uninstall it and install it again. For Antigravity run `node scripts/install-antigravity.mjs` again.
 
 ## Removing
 
 ```bash
 claude plugin uninstall agentmessage@agentmessage
 ```
+
+Antigravity: `agy plugin uninstall agentmessage`. Codex: remove the `agentmessage` MCP server and the hooks from `~/.codex/config.toml`.
 
 Then delete the folder `~/.agentmessage`. To remove the server, which also deletes the stored messages:
 

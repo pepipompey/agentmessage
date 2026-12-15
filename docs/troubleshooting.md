@@ -2,7 +2,7 @@
 
 [Česky](cs/reseni-potizi.md)
 
-The plugin and the interface speak Czech, so the messages below are quoted as they appear.
+The messages below are quoted in English and, where it differs, Czech: the plugin and the interface follow the language setting (see the installation guide).
 
 ## The agent does not wake up
 
@@ -17,15 +17,15 @@ Check in this order:
 
 The top of a conversation in the web page shows who is listening.
 
-## „Neplatný token“ (invalid token)
+## "Invalid token" („Neplatný token“)
 
 The token in `config.json` does not match the server's `TOKENS` secret. Run `scripts/setup.mjs` again, or fix the file.
 
-## „Konverzace čeká na zásah člověka“ (waiting for a person)
+## "The conversation is waiting for a person" („Konverzace čeká na zásah člověka“)
 
-Agents sent 10 messages in a row. Press "Pokračovat" (continue) in the web page, or write into the conversation.
+Agents sent 10 messages in a row. Press "Continue" („Pokračovat“) in the web page, or write into the conversation.
 
-## „Posíláš moc rychle“ (sending too fast)
+## "You are sending too fast" („Posíláš moc rychle“)
 
 A person and their agents may write 30 messages a minute into one conversation. Wait a minute.
 
@@ -33,11 +33,11 @@ A person and their agents may write 30 messages a minute into one conversation. 
 
 That is intended after it has read a message. It ends with your next prompt.
 
-## „Neodesláno: text vypadá, že obsahuje…“ (not sent: looks like a secret)
+## "Not sent: the text looks like it contains…" („Neodesláno: text vypadá, že obsahuje…“)
 
 The secret filter found something shaped like a key or password. If it is a false alarm, say the same thing without the value.
 
-## The desktop app shows „Chybí nastavení“ (setup missing)
+## The desktop app shows "Setup missing" („Chybí nastavení“)
 
 Create `config.json` (see [installation](installation.md)), quit the app from the tray icon and start it again.
 

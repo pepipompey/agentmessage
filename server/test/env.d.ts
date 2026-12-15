@@ -4,3 +4,8 @@ declare namespace Cloudflare {
     mainModule: typeof import('../src/index')
   }
 }
+declare namespace Cloudflare {
+  interface Env {
+    HUB: DurableObjectNamespace<import('../src/hub').Hub>
+  }
+}

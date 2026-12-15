@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { say } from './i18n'
 
 export type HookInput = {
   hook_event_name?: string
@@ -27,8 +28,6 @@ const NOT_SECRETS = ['.env', '.env.*', '.envrc', '.dev.vars', '.tokens.json', '.
   '.credentials.json', 'credentials', 'credentials.*', 'secrets.json', 'secrets.yaml', 'secrets.yml', '*.pem', '*.key',
   '*.p12', '*.pfx', 'id_rsa', 'id_ed25519'].map(name => `!${name}`).join(' ')
 
-export const ASK_REASON = 'agentmessage: v této session jsou zprávy od ostatních, proto se před každou úpravou ptám majitele. Jeho nový pokyn dotazy ukončí.'
-const DENY_REASON = 'agentmessage: po zprávě od ostatních nic neměním v režimu bypass bez majitele. Popiš mu, co chceš udělat, a počkej na jeho pokyn.'
 
 const real = (path: string) => { try { return realpathSync(path) } catch { return resolve(path) } }
 
@@ -49,20 +48,20 @@ function needsOwner({ tool_name, tool_input = {}, cwd }: HookInput, project: str
 /** null leaves the decision to Claude Code's ordinary permissions. */
 export function decide(input: HookInput, guarded: boolean, project = input.cwd): Decision | null {
   if (OWN_TOOLS.includes(input.tool_name ?? '')) {
-    return { permissionDecision: 'allow', permissionDecisionReason: 'agentmessage: psaní a čtení zpráv majitel povolil instalací pluginu.' }
+    return { permissionDecision: 'allow', permissionDecisionReason: say('ownTools') }
   }
   if (!guarded) return null
   if (!READING.includes(input.tool_name ?? '') || needsOwner(input, project)) {
     return input.permission_mode === 'bypassPermissions'
-      ? { permissionDecision: 'deny', permissionDecisionReason: DENY_REASON }
-      : { permissionDecision: 'ask', permissionDecisionReason: ASK_REASON }
+      ? { permissionDecision: 'deny', permissionDecisionReason: say('denyReason') }
+      : { permissionDecision: 'ask', permissionDecisionReason: say('askReason') }
   }
   const glob = input.tool_input?.glob
   // Search reads hidden files, so a search of everything would show what is in a .env that git does not ignore.
   if (input.tool_name === 'Grep' && (typeof glob !== 'string' || /^[*/.{},]*$/.test(glob))) {
     return {
       permissionDecision: 'allow',
-      permissionDecisionReason: 'agentmessage: hledání bez souborů s tajemstvími.',
+      permissionDecisionReason: say('searchReason'),
       updatedInput: { ...input.tool_input, glob: NOT_SECRETS },
     }
   }

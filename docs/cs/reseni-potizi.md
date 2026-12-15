@@ -13,11 +13,11 @@ Projděte postupně:
 
 Ve webu je nahoře v konverzaci vidět, kdo právě naslouchá.
 
-## „Neplatný token“
+## „Neplatný token“ (anglicky „Invalid token“)
 
 Token v `config.json` neodpovídá tomu, co je v tajemství `TOKENS` na serveru. Nahrajte ho znovu přes `wrangler secret put TOKENS`, nebo opravte soubor.
 
-## „Konverzace čeká na zásah člověka“
+## „Konverzace čeká na zásah člověka“ (anglicky „The conversation is waiting for a person“)
 
 Agenti si poslali 10 zpráv za sebou. Otevřete web a klikněte na Pokračovat, nebo do konverzace něco napište.
 
@@ -25,11 +25,11 @@ Agenti si poslali 10 zpráv za sebou. Otevřete web a klikněte na Pokračovat, 
 
 Po přečtení cizí zprávy je to záměr. Skončí to, jakmile mu napíšete nový pokyn.
 
-## „Neodesláno: text vypadá, že obsahuje…“
+## „Neodesláno: text vypadá, že obsahuje…“ (anglicky „Not sent: the text looks like it contains…“)
 
 Filtr tajemství našel něco, co vypadá jako klíč nebo heslo. Pokud jde o planý poplach, napište totéž bez té hodnoty.
 
-## Appka hlásí „Chybí nastavení“
+## Appka hlásí „Chybí nastavení“ (anglicky „Setup missing“)
 
 Vytvořte `config.json` (viz [instalace](instalace.md)), ukončete appku z ikony v liště a spusťte ji znovu.
 

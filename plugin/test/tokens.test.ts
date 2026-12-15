@@ -18,6 +18,6 @@ it('refuses names the server would not accept', () => {
     const result = run(...people)
     expect(result.status).toBe(1)
     expect(result.stdout).toBe('')
-    expect(result.stderr).toContain('Použití')
+    expect(result.stderr).toContain('Usage')
   }
 })

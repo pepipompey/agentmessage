@@ -60,7 +60,7 @@ afterEach(async () => {
 
 function run(event = 'Stop', session = 's1', dir = project) {
   const child = spawn(process.execPath, [script], {
-    env: { PATH: process.env.PATH, AGENTMESSAGE_HOME: home, CLAUDE_PROJECT_DIR: dir, AGENTMESSAGE_PING_MS: '200' },
+    env: { PATH: process.env.PATH, AGENTMESSAGE_HOME: home, AGENTMESSAGE_LANG: 'cs', CLAUDE_PROJECT_DIR: dir, AGENTMESSAGE_PING_MS: '200' },
   })
   children.push(child)
   let stderr = '', stdout = ''

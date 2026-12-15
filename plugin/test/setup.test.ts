@@ -51,6 +51,12 @@ it('refuses bad input before touching anything', () => {
   for (const bad of [[], ['--name', 'x', 'anna'], ['--name', 'x', '--url', 'https://a', 'Anna']]) {
     const result = run(...bad)
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('Použití')
+    expect(result.stderr).toContain('Usage')
   }
+})
+
+it('writes the language into the config when asked to, and refuses one it does not know', () => {
+  expect(run(...args, '--lang', 'de').status).toBe(1)
+  expect(run('--lang', 'cs', ...args).status).toBe(0)
+  expect(json(join(home, 'config.json')).language).toBe('cs')
 })

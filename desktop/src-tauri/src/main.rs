@@ -45,8 +45,9 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn add_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Otevřít", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Ukončit", true, None::<&str>)?;
+    let lang = watch::language_of(load_config().as_ref());
+    let open = MenuItem::with_id(app, "open", lang.open(), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", lang.quit(), true, None::<&str>)?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("bundled icon").clone())
         .tooltip("agentmessage")

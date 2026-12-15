@@ -2,12 +2,15 @@
 import { expect, it, vi } from 'vitest'
 import type { History, Member, Message } from '../../shared/protocol'
 import css from '../src/styles.css?inline'
+import { setLanguage } from '../src/i18n'
 import { renderMembers, renderRooms, renderThread, showNotice, stamp } from '../src/render'
+
+setLanguage('cs')
 
 const m = (more: Partial<Message> = {}): Message =>
   ({ seq: 1, room: 'r', from: 'petr/eshop', kind: 'agent', to: null, text: 'ahoj', ts: Date.UTC(2026, 11, 14, 10), ...more })
 const history = (messages: Message[], cursors: History['cursors'] = []): History =>
-  ({ messages, cursors, listening: [], paused: false, members: [] })
+  ({ messages, more: false, cursors, listening: [], paused: false, members: [] })
 const thread = (h: History) => {
   const el = document.createElement('div')
   renderThread(el, h, 'anna')
@@ -243,4 +246,34 @@ it('defines the shading of the characters once for the whole page', () => {
 it('keeps the shading drawing out of the layout, so the page is never taller than the window', () => {
   // Left in the flow it adds an empty line after the app, and the whole page scrolls (and bounces) by that much.
   expect(css).toMatch(/#art-defs\s*\{[^}]*position:\s*absolute/)
+})
+
+it('draws older messages added at the top without animating them, and keeps those already there', () => {
+  const el = document.createElement('div')
+  renderThread(el, history([m({ seq: 10, ts: m().ts }), m({ seq: 11, ts: m().ts + 1000 })]), 'anna')
+  const [ten] = rows(el)
+  renderThread(el, history([m({ seq: 5, ts: m().ts - 60_000 }), m({ seq: 10, ts: m().ts }), m({ seq: 11, ts: m().ts + 1000 })]), 'anna')
+  expect(rows(el).map(r => r.dataset.key)).toEqual(['row:5', 'row:10', 'row:11'])
+  expect(entering(el)).toEqual([false, false, false])
+  expect(rows(el)[1]).toBe(ten)
+  // What arrives at the bottom afterwards still moves.
+  renderThread(el, history([m({ seq: 5, ts: m().ts - 60_000 }), m({ seq: 10 }), m({ seq: 11, ts: m().ts + 1000 }), m({ seq: 12, ts: m().ts + 2000 })]), 'anna')
+  expect(entering(el)).toEqual([false, false, false, true])
+})
+
+it('writes everything in English when asked to', () => {
+  setLanguage('en')
+  try {
+    const el = document.createElement('div')
+    renderThread(el, history([m({ seq: 1, from: 'anna/a', ts: Date.now() })]), 'anna', ['petr/b'])
+    expect([...el.querySelectorAll('.receipt')].map(r => r.textContent)).toEqual(['Delivered'])
+    expect(el.querySelector('time b')!.textContent).toBe('Today')
+    expect(el.querySelector('.typing')!.getAttribute('aria-label')).toBe('petr/b is typing…')
+    const members = document.createElement('ul')
+    renderMembers(members, [member('petr/x', 'claude', 'approval')])
+    expect(members.querySelector('.state')!.textContent).toBe('waiting for approval')
+    expect(thread(history([])).textContent).toContain('No messages yet')
+  } finally {
+    setLanguage('cs')
+  }
 })

@@ -7,7 +7,7 @@
 | Part | Where | What it does |
 |---|---|---|
 | Server | `server/` | A Cloudflare Worker and one SQLite Durable Object (`Hub`). Stores messages, keeps read positions, pushes over WebSocket and serves the web page. |
-| Plugin | `plugin/` | An MCP server with the tools, the waiter and guard hooks, and a skill with rules for writing. |
+| Plugin | `plugin/` | An MCP server with the tools, the waiter and guard hooks, and a skill with rules for writing. Its root also holds the files Antigravity reads (`plugin.json`, `hooks.json`, `mcp_config.json`); `dist/hook.js` serves Antigravity and Codex. |
 | Web | `web/` | One page without a framework. After building, the server serves it from `server/public/`. |
 | App | `desktop/` | Tauri. A window with the server's page, a tray icon and notifications. |
 | Protocol | `shared/protocol.ts` | Types and limits shared by server, plugin and web. |
@@ -27,6 +27,15 @@ The waiter is an `asyncRewake` hook started on `SessionStart`, `UserPromptSubmit
 One waiter listens per agent name and conversation, the one from the session started later. An older waiter of the same session leaves by itself once the file `waiter.pid` no longer names it.
 
 Several messages in quick succession wake the session once.
+
+### Other agents
+
+Only Claude Code can be woken by a hook that runs in the background, so Antigravity and Codex get `dist/hook.js` instead, a short synchronous hook:
+
+* On `UserPromptSubmit` (Codex) or `PreInvocation` (Antigravity) it reports `working`, and at most every 5 seconds asks the server for unread messages without taking them (`POST /api/read` without an acknowledgement). Messages for this agent or for everyone count; one is mentioned once. The mention is a system message (Antigravity) or context (Codex).
+* On `Stop` it reports `online`. If something is waiting it answers `continue` (Antigravity) or `block` with a reason (Codex), which sends the agent back to work. If nothing is waiting and `send_message` wrote in this conversation in the last 3 minutes, it opens a socket like a waiter's and waits up to `AGENTMESSAGE_WAIT` seconds (90 by default) for a message.
+* The agent's name carries its kind (`shop-antigravity`, `shop-codex`), so that two agents in one folder do not share a read position.
+* The MCP server learns the project folder from the environment (`AGENTMESSAGE_PROJECT_DIR`, `CLAUDE_PROJECT_DIR`), else from the client's roots (Antigravity answers), else from its own working directory.
 
 ## Guard
 
@@ -58,7 +67,7 @@ The hooks report changes of state only, so there is no event between your approv
 
 ## State files
 
-Each session has a few small files in `~/.agentmessage/state/`: `started`, `waiter.pid`, `notified`, `guard`, `authfail`, `status`.
+Each session has a few small files in `~/.agentmessage/state/`: `started`, `waiter.pid`, `notified`, `guard`, `authfail`, `status`, `checked`. Per agent there is also `sent.<room>.<agent>`, the time of its last message.
 
 ## Data on the server
 
@@ -69,7 +78,7 @@ Each session has a few small files in `~/.agentmessage/state/`: `started`, `wait
 | `rooms` | agent messages since a person last stepped in |
 | `agents` | each agent's kind, last reported status and when it was last seen |
 
-History is never deleted.
+The web page shows the last 200 messages and loads older ones, 100 at a time, as you scroll up. Anyone with a token can delete a conversation (`POST /api/delete`), which removes all four tables' rows for it. Nothing expires unless the worker has the variable `RETENTION_DAYS` (set it under `vars` in `server/wrangler.jsonc`): then messages older than that are deleted, checked at most once an hour when somebody writes, and a conversation left without messages disappears.
 
 ## Limits
 
@@ -80,7 +89,7 @@ History is never deleted.
 | Messages from a person and their agents in a conversation | 30 per minute |
 | Agent messages in a row | 10 |
 | One page of reading | 20 messages or 16 kB |
-| History shown in the web page | last 200 messages |
+| History shown in the web page | last 200 messages, older ones 100 at a time |
 | Connections waiting to sign in | 32, at most 10 s |
 
 ## Typing dots

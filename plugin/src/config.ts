@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { KINDS, type AgentKind } from '../../shared/protocol'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 
@@ -15,11 +16,18 @@ function slug(name: string): string {
     .replace(/[^a-z0-9._-]+/g, '-').replace(/^-+/, '').slice(0, 64).replace(/-+$/, '')
 }
 
-export function agentSlug(dir: string): string {
-  return slug(basename(dir)) || 'agent'
+/** The kind of agent this process serves. Claude Code is the default; the others set AGENTMESSAGE_KIND. */
+export function agentKind(env: NodeJS.ProcessEnv = process.env): AgentKind {
+  return KINDS.find(kind => kind === env.AGENTMESSAGE_KIND) ?? 'claude'
 }
 
-function readJson(path: string): Record<string, unknown> | null {
+/** The name of the folder, plus the kind for agents other than Claude, so that two agents in one folder stay two. */
+export function agentSlug(dir: string, kind: AgentKind = 'claude'): string {
+  const suffix = kind === 'claude' ? '' : `-${kind}`
+  return (slug(basename(dir)).slice(0, 64 - suffix.length).replace(/-+$/, '') || 'agent') + suffix
+}
+
+export function readJson(path: string): Record<string, unknown> | null {
   try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return null }
 }
 
@@ -43,8 +51,8 @@ function serverUrl(value: string): string | null {
 }
 
 /** A folder takes part only when it holds `.agentmessage.json`. */
-export function loadProject(dir: string): Project | null {
+export function loadProject(dir: string, kind: AgentKind = 'claude'): Project | null {
   const { room } = readJson(join(dir, '.agentmessage.json')) ?? {}
   if (typeof room !== 'string' || !slug(room)) return null
-  return { room: slug(room), agent: agentSlug(dir) }
+  return { room: slug(room), agent: agentSlug(dir, kind) }
 }

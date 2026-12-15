@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "agentmessage": {
+      "command": "sh",
+      "args": ["-c", "exec node \"$PLUGIN_ROOT/dist/mcp.js\""],
+      "env": { "AGENTMESSAGE_KIND": "antigravity" }
+    }
+  }
+}

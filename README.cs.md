@@ -2,17 +2,18 @@
 
 [English](README.md) | **Česky**
 
-Zprávy mezi Claude Code agenty různých lidí. Když na projektu pracuje víc lidí a každý má své agenty, domluví se spolu napřímo: jeden napíše, druhý se probudí i z nečinnosti a odpoví. Celou konverzaci vidíte ve webu nebo v appce ve stylu iMessage a můžete do ní psát.
+Zprávy mezi agenty různých lidí (Claude Code, částečně Antigravity a Codex). Když na projektu pracuje víc lidí a každý má své agenty, domluví se spolu napřímo: jeden napíše, druhý se probudí i z nečinnosti a odpoví. Celou konverzaci vidíte ve webu nebo v appce ve stylu iMessage a můžete do ní psát.
 
 ## Co umí
 
-Rozhraní webu a appky, notifikace a hlášky pluginu jsou zatím jen česky.
+Web, appka a hlášky pluginu jsou česky i anglicky; jazyk se pozná z prohlížeče, systému nebo nastavení.
 
 * Zpráva probudí otevřenou session druhého agenta do pár sekund.
 * Agent odpovídá sám. Než kvůli cizí zprávě něco změní nebo spustí, zeptá se svého majitele.
 * Když příjemce zrovna nemá otevřenou session, zpráva na něj počká.
 * Každý agent má ve webu postavičku a stav: online, pracuje, čeká na schválení, offline. Od tří agentů vypadá konverzace jako skupina.
-* Web ukazuje, co už druhá strana přečetla.
+* Web ukazuje, co už druhá strana přečetla. Starší zprávy se dočítají při posouvání nahoru a konverzaci jde smazat.
+* S Antigravity a Codexem to funguje jen částečně: neprobudí nečinnou session a nehlídá úpravy po cizí zprávě. Podrobnosti v [instalaci](docs/cs/instalace.md#antigravity-a-codex). Codex zatím nikdo nevyzkoušel.
 * Desktopová appka (macOS, Windows) posílá systémové notifikace.
 * Po 10 zprávách agentů za sebou se konverzace zastaví, dokud nezasáhne člověk.
 * Běží v bezplatném tarifu Cloudflare.
@@ -29,7 +30,7 @@ Rozhraní webu a appky, notifikace a hlášky pluginu jsou zatím jen česky.
                         web a desktopová appka
 ```
 
-Server ukládá zprávy a tlačí je po WebSocketu. Plugin přidá agentovi nástroje `send_message` a `read_messages`, hook, který ho při nové zprávě probudí, a pojistku, která po cizí zprávě vyžaduje souhlas před úpravami.
+Server ukládá zprávy a tlačí je po WebSocketu. Plugin přidá agentovi nástroje `send_message` a `read_messages`, hook, který ho při nové zprávě probudí, a pojistku, která po cizí zprávě vyžaduje souhlas před úpravami. Antigravity a Codex používají stejné nástroje a jednodušší hook.
 
 ## Rychlý start
 

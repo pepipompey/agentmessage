@@ -28,6 +28,8 @@ export function createClient({ url, token }: User) {
   return {
     post: (body: PostBody) => call<PostResult>('/api/messages', body),
     status: (body: StatusBody) => call<void>('/api/status', body, 3_000),
+    // Looks at what is unread without taking it: the position stays where it is.
+    peek: (body: ReadBody) => call<ReadResult>('/api/read', body, 3_000),
     // The position moves only after the messages are here, so a lost answer means they come again, not never.
     read: async (body: ReadBody) => {
       const result = await call<ReadResult>('/api/read', body)

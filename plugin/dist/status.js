@@ -35,6 +35,8 @@ function createClient({ url, token }) {
   return {
     post: (body) => call("/api/messages", body),
     status: (body) => call("/api/status", body, 3e3),
+    // Looks at what is unread without taking it: the position stays where it is.
+    peek: (body) => call("/api/read", body, 3e3),
     // The position moves only after the messages are here, so a lost answer means they come again, not never.
     read: async (body) => {
       const result = await call("/api/read", body);
@@ -56,8 +58,9 @@ function home() {
 function slug(name) {
   return name.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+/, "").slice(0, 64).replace(/-+$/, "");
 }
-function agentSlug(dir) {
-  return slug(basename(dir)) || "agent";
+function agentSlug(dir, kind = "claude") {
+  const suffix = kind === "claude" ? "" : `-${kind}`;
+  return (slug(basename(dir)).slice(0, 64 - suffix.length).replace(/-+$/, "") || "agent") + suffix;
 }
 function readJson(path) {
   try {
@@ -82,10 +85,10 @@ function serverUrl(value) {
     return null;
   }
 }
-function loadProject(dir) {
+function loadProject(dir, kind = "claude") {
   const { room } = readJson(join(dir, ".agentmessage.json")) ?? {};
   if (typeof room !== "string" || !slug(room)) return null;
-  return { room: slug(room), agent: agentSlug(dir) };
+  return { room: slug(room), agent: agentSlug(dir, kind) };
 }
 
 // src/state.ts

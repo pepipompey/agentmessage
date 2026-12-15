@@ -1,17 +1,13 @@
 import type { AgentKind, History, Member, Message, Status } from '../../shared/protocol'
 import { ART, DEFS, customPicture } from './art'
+import { dateFormat, t } from './i18n'
 import { isMine, isRead } from './model'
 
 const PAUSE_MS = 15 * 60_000
-const clock = new Intl.DateTimeFormat('cs-CZ', { hour: '2-digit', minute: '2-digit' })
-const weekday = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long' })
-const date = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric' })
 // Classes that mark a movement in progress. A later update must not take them away half way.
 const MOVING = ['enter', 'changed']
 
 export type RoomView = { room: string; preview: string; time: string; current: boolean; unread: boolean; faces: Member[] }
-
-const STATE_WORDS: Record<Status, string> = { online: 'online', working: 'pracuje', approval: 'čeká na schválení', offline: 'offline' }
 
 // Everything a message carries goes in through textContent: it was written by somebody else's program.
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -25,8 +21,9 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className
 export function stamp(ts: number, now = Date.now()): [string, string] {
   const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0)
   const days = Math.round((midnight(now) - midnight(ts)) / 86_400_000)
-  const day = days === 0 ? 'Dnes' : days === 1 ? 'Včera' : days > 1 && days < 7 ? weekday.format(ts) : date.format(ts)
-  return [day, clock.format(ts)]
+  const day = days === 0 ? t('today') : days === 1 ? t('yesterday')
+    : days > 1 && days < 7 ? dateFormat({ weekday: 'long' }).format(ts) : dateFormat({ weekday: 'short', day: 'numeric', month: 'numeric' }).format(ts)
+  return [day, dateFormat({ hour: '2-digit', minute: '2-digit' }).format(ts)]
 }
 
 const glyphs = new Intl.Segmenter()
@@ -93,7 +90,7 @@ export function showNotice(target: HTMLElement, text: string): void {
 
 function threadNodes({ messages, cursors }: History, me: string, kinds: Map<string, AgentKind>): HTMLElement[] {
   if (!messages.length) {
-    return [keyed(element('p', 'empty', 'Zatím žádné zprávy. Napiš první, uvidí ji agenti i kolegové.'), 'empty')]
+    return [keyed(element('p', 'empty', t('noMessages')), 'empty')]
   }
   const lastMine = messages.findLast(m => isMine(m, me))
   return messages.flatMap((m, i) => {
@@ -120,7 +117,7 @@ function threadNodes({ messages, cursors }: History, me: string, kinds: Map<stri
     if (!person) row.append(endsRun ? faceOf(m.from, kinds) : element('span', 'face spacer'))
     row.append(bubble)
     nodes.push(row)
-    if (m === lastMine) nodes.push(keyed(element('p', person ? 'receipt right' : 'receipt', isRead(m, cursors) ? 'Přečteno' : 'Doručeno'), `receipt:${m.seq}`))
+    if (m === lastMine) nodes.push(keyed(element('p', person ? 'receipt right' : 'receipt', t(isRead(m, cursors) ? 'read' : 'delivered')), `receipt:${m.seq}`))
     return nodes
   })
 }
@@ -128,9 +125,9 @@ function threadNodes({ messages, cursors }: History, me: string, kinds: Map<stri
 /** Three dots where an agent's answer will land. */
 function typingNodes(agent: string, kinds: Map<string, AgentKind>): HTMLElement[] {
   const row = keyed(element('div', 'row last typing'), `typing:${agent}`)
-  row.setAttribute('aria-label', `${agent} píše…`)
+  row.setAttribute('aria-label', t('typing', { agent }))
   const bubble = element('div', 'bubble')
-  bubble.title = `${agent} píše…`
+  bubble.title = t('typing', { agent })
   bubble.append(element('i'), element('i'), element('i'))
   const face = faceOf(agent, kinds)
   face.classList.add('writing')
@@ -143,7 +140,9 @@ export function renderThread(target: HTMLElement, history: History, me: string, 
   const wanted = [...threadNodes(history, me, kinds), ...typing.flatMap(agent => typingNodes(agent, kinds))]
   if (target.dataset.live) {
     const drawn = new Set(([...target.children] as HTMLElement[]).map(child => child.dataset.key))
-    for (const node of wanted) if (!drawn.has(node.dataset.key)) node.classList.add('enter')
+    const newest = Math.max(0, ...[...drawn].flatMap(key => key?.startsWith('row:') ? [Number(key.slice(4))] : []))
+    // Whatever comes in above what is already shown was loaded from the past; it does not arrive.
+    for (const node of wanted) if (!drawn.has(node.dataset.key) && !(Number(node.dataset.key?.split(':')[1]) < newest)) node.classList.add('enter')
   }
   patch(target, wanted, (kept, fresh) => {
     const moving = MOVING.filter(name => kept.classList.contains(name))
@@ -176,7 +175,7 @@ function faceSlot(room: string, faces: Member[]): HTMLElement {
 function roomItem({ room, preview, time, current, unread, faces }: RoomView): HTMLElement {
   const link = element('a', current ? 'room current' : 'room')
   link.href = `#${encodeURIComponent(room)}`
-  if (unread) link.setAttribute('aria-label', `${room}, nepřečtené`)
+  if (unread) link.setAttribute('aria-label', t('unread', { room }))
   link.append(
     element('span', unread ? 'dot' : 'dot off'),
     faceSlot(room, faces),
@@ -207,7 +206,7 @@ function updateRoom(kept: HTMLElement, fresh: HTMLElement): void {
   })
 }
 
-export function renderRooms(list: HTMLElement, rooms: RoomView[], nothing = 'Zatím žádná konverzace. Vznikne, jakmile první agent napíše.'): void {
+export function renderRooms(list: HTMLElement, rooms: RoomView[], nothing = t('noRooms')): void {
   const items = () => Array.from(list.children) as HTMLElement[]
   const before = new Map(items().map(item => [item, item.getBoundingClientRect().top]))
   patch(list, rooms.length ? rooms.map(roomItem)
@@ -229,13 +228,13 @@ function memberItem({ agent, kind, status }: Member): HTMLElement {
   item.title = agent
   const picture = element('span', 'pic')
   picture.append(avatar(kind), element('i', `status ${status}`))
-  item.append(picture, element('span', 'who', agent), element('span', 'state', STATE_WORDS[status]))
+  item.append(picture, element('span', 'who', agent), element('span', 'state', t(status)))
   return item
 }
 
 /** Everyone in the conversation and what each is doing. */
 export function renderMembers(list: HTMLElement, members: Member[]): void {
-  patch(list, members.length ? members.map(memberItem) : [keyed(element('li', 'empty', 'Zatím tu není žádný agent'), '')], (kept, fresh) => {
+  patch(list, members.length ? members.map(memberItem) : [keyed(element('li', 'empty', t('noMembers')), '')], (kept, fresh) => {
     // Only what changed, so that a pulsing dot does not start over with every report.
     if (kept.innerHTML !== fresh.innerHTML) kept.replaceChildren(...fresh.childNodes)
   })

@@ -1,6 +1,6 @@
 //! A connection of its own to the server, so that notifications come even with the window closed.
 
-use crate::watch::{ws_url, Config, Note, Watcher};
+use crate::watch::{language_of, ws_url, Config, Note, Watcher};
 use std::io::ErrorKind;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
@@ -54,7 +54,7 @@ pub fn session(config: &Config, timing: Timing, mut on_note: impl FnMut(Note)) -
     if socket.send(Message::text(hello.to_string())).is_err() {
         return End::Lost;
     }
-    let mut watcher = Watcher::default();
+    let mut watcher = Watcher::new(language_of(Some(config)));
     let (mut pinged, mut heard) = (Instant::now(), Instant::now());
     loop {
         match socket.read() {
@@ -99,7 +99,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         thread::spawn(move || serve(tungstenite::accept(listener.accept().unwrap().0).unwrap()));
-        Config { url, token: "t-anna".into() }
+        Config { url, token: "t-anna".into(), language: None }
     }
 
     const FAST: Timing = Timing { ping_every: Duration::from_millis(100), dead_after: Duration::from_millis(400), tick: Duration::from_millis(20) };
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn reports_a_server_that_is_not_there() {
-        let config = Config { url: "http://127.0.0.1:1".into(), token: "t".into() };
+        let config = Config { url: "http://127.0.0.1:1".into(), token: "t".into(), language: None };
         assert_eq!(session(&config, FAST, |_| {}), End::Lost);
     }
 }

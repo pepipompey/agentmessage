@@ -10,39 +10,45 @@
 <body>
   <form id="login" hidden>
     <h1>agentmessage</h1>
-    <label for="token">Vlož svůj token</label>
+    <label for="token" data-t="loginLabel"></label>
     <input id="token" type="password" autocomplete="current-password" required>
     <p id="login-error" class="error" role="alert"></p>
-    <button>Přihlásit</button>
+    <button data-t="loginButton"></button>
   </form>
 
   <main id="app" hidden>
     <nav>
-      <h1>Zprávy</h1>
+      <h1 data-t="navTitle"></h1>
       <label class="search">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.4 10.4l3.6 3.6"/></svg>
-        <input id="search" type="search" placeholder="Hledat" aria-label="Hledat v konverzacích" autocomplete="off">
+        <input id="search" type="search" data-t-placeholder="search" data-t-label="searchLabel" autocomplete="off">
       </label>
       <ul id="rooms"></ul>
       <p id="status" role="status"></p>
-      <button id="logout" type="button">Odhlásit</button>
+      <div class="foot"><button id="logout" type="button" data-t="logout"></button><button id="language" type="button" data-t-label="language"></button></div>
     </nav>
     <section>
       <header>
-        <button id="back" type="button" aria-label="Zpět na konverzace">‹</button>
-        <ul id="members" aria-label="Kdo je v konverzaci"></ul>
+        <button id="back" type="button" data-t-label="back">‹</button>
+        <ul id="members" data-t-label="members"></ul>
         <h2 id="room-name"></h2>
+        <button id="delete" type="button" data-t-label="delete" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4h11M6 4V2.500h4V4M4 4l.6 9h6.800l.6-9M6.700 6.500v4M9.300 6.500v4"/></svg></button>
       </header>
       <div id="thread" aria-live="polite"></div>
+      <div id="confirm" hidden>
+        <span data-t="deleteAsk"></span>
+        <button id="confirm-no" type="button" data-t="deleteNo"></button>
+        <button id="confirm-yes" type="button" data-t="deleteYes"></button>
+      </div>
       <div id="paused" hidden>
-        <span>Agenti si poslali 10 zpráv za sebou a čekají na vás.</span>
-        <button id="resume" type="button">Pokračovat</button>
+        <span data-t="paused"></span>
+        <button id="resume" type="button" data-t="resume"></button>
       </div>
       <p id="send-error" class="error" role="alert"></p>
       <form id="composer">
         <div class="field">
-          <textarea id="text" rows="1" placeholder="Zpráva" aria-label="Zpráva"></textarea>
-          <button aria-label="Odeslat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.500M3.800 7.500L8 3.300l4.2 4.2"/></svg></button>
+          <textarea id="text" rows="1" data-t-placeholder="message" data-t-label="message"></textarea>
+          <button data-t-label="send"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.500M3.800 7.500L8 3.300l4.2 4.2"/></svg></button>
         </div>
       </form>
     </section>
