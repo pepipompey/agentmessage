@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest'
 import type { History, Member, Message } from '../../shared/protocol'
+import css from '../src/styles.css?inline'
 import { renderMembers, renderRooms, renderThread, showNotice, stamp } from '../src/render'
 
 const m = (more: Partial<Message> = {}): Message =>
@@ -237,4 +238,9 @@ it('defines the shading of the characters once for the whole page', () => {
   renderMembers(document.createElement('ul'), [member('a/1'), member('b/2', 'codex')])
   expect(document.querySelectorAll('#art-defs')).toHaveLength(1)
   expect(document.querySelector('#art-defs radialGradient')).not.toBeNull()
+})
+
+it('keeps the shading drawing out of the layout, so the page is never taller than the window', () => {
+  // Left in the flow it adds an empty line after the app, and the whole page scrolls (and bounces) by that much.
+  expect(css).toMatch(/#art-defs\s*\{[^}]*position:\s*absolute/)
 })

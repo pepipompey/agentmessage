@@ -15,6 +15,10 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
+/* The page never scrolls, and does not bounce on a trackpad either: only the lists and the conversation do. */
+html { overscroll-behavior: none; }
+/* The shading shared by the characters takes up no room. */
+#art-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 button, input, textarea { font: inherit; color: inherit; }
