@@ -52,6 +52,8 @@ pub fn language_of(config: Option<&Config>) -> Lang {
 
 #[derive(Debug, PartialEq)]
 pub struct Note {
+    /// The conversation to open when the notification is clicked.
+    pub room: String,
     pub title: String,
     pub body: String,
 }
@@ -79,15 +81,24 @@ pub fn ws_url(base: &str) -> String {
     format!("{}/api/ws", base.replacen("http", "ws", 1))
 }
 
-/// Puts the token where the web page looks for it, so nobody has to paste it. Only on the server's own origin.
-pub fn login_script(config: &Config) -> String {
+fn quote(text: &str) -> String {
+    Value::from(text).to_string()
+}
+
+/// A statement that runs only while the window shows a page from the server's own origin.
+fn on_own_page(config: &Config, statement: &str) -> String {
     let origin = Url::parse(&config.url).map(|url| url.origin().ascii_serialization()).unwrap_or_default();
-    let quote = |text: &str| Value::from(text).to_string();
-    format!(
-        "if (location.origin === {}) localStorage.setItem('agentmessage.token', {})",
-        quote(&origin),
-        quote(&config.token)
-    )
+    format!("if (location.origin === {}) {statement}", quote(&origin))
+}
+
+/// Puts the token where the web page looks for it, so nobody has to paste it.
+pub fn login_script(config: &Config) -> String {
+    on_own_page(config, &format!("localStorage.setItem('agentmessage.token', {})", quote(&config.token)))
+}
+
+/// Opens a conversation the way a click in the page's own list does.
+pub fn open_script(config: &Config, room: &str) -> String {
+    on_own_page(config, &format!("location.hash = encodeURIComponent({})", quote(room)))
 }
 
 fn shorten(text: &str) -> String {
@@ -122,9 +133,10 @@ impl Watcher {
                 if from.split('/').next() == Some(self.me.as_deref()?) {
                     return None;
                 }
-                Some(Note { title: format!("{from} ({room})"), body: shorten(body) })
+                Some(Note { room: room.to_string(), title: format!("{from} ({room})"), body: shorten(body) })
             }
             "paused" if frame["paused"] == true => Some(Note {
+                room: frame["room"].as_str()?.to_string(),
                 title: frame["room"].as_str()?.to_string(),
                 body: self.lang.paused().to_string(),
             }),
@@ -166,6 +178,16 @@ mod tests {
         assert!(script.contains("localStorage.setItem('agentmessage.token', \"a\\\"b\")"), "{script}");
     }
 
+    #[test]
+    fn opens_a_conversation_only_on_its_own_server_and_only_as_a_name() {
+        let config = Config { url: "https://am.example/base".into(), token: "t".into(), language: None };
+        let script = open_script(&config, "eshop");
+        assert!(script.contains("location.origin === \"https://am.example\""), "{script}");
+        assert!(script.contains("location.hash = encodeURIComponent(\"eshop\")"), "{script}");
+        // The name comes from the network: it must not be able to end the string.
+        assert!(open_script(&config, "\"); alert(1); (\"").contains(r#"encodeURIComponent("\"); alert(1); (\"")"#));
+    }
+
     fn message(from: &str, text: &str) -> String {
         serde_json::json!({ "type": "message", "message": { "seq": 1, "room": "eshop", "from": from, "text": text } }).to_string()
     }
@@ -181,7 +203,7 @@ mod tests {
         let mut watcher = ready();
         assert_eq!(
             watcher.frame(&message("petr/eshop", "mění se /orders")),
-            Some(Note { title: "petr/eshop (eshop)".into(), body: "mění se /orders".into() })
+            Some(Note { room: "eshop".into(), title: "petr/eshop (eshop)".into(), body: "mění se /orders".into() })
         );
         assert_eq!(watcher.frame(&message("anna/eshop", "x")), None);
         assert_eq!(watcher.frame(&message("anna", "x")), None);
@@ -198,7 +220,7 @@ mod tests {
         let mut watcher = ready();
         assert_eq!(
             watcher.frame(r#"{"type":"paused","room":"eshop","paused":true}"#),
-            Some(Note { title: "eshop".into(), body: "Agenti si poslali 10 zpráv za sebou a čekají na vás.".into() })
+            Some(Note { room: "eshop".into(), title: "eshop".into(), body: "Agenti si poslali 10 zpráv za sebou a čekají na vás.".into() })
         );
         assert_eq!(watcher.frame(r#"{"type":"paused","room":"eshop","paused":false}"#), None);
     }
@@ -229,7 +251,7 @@ mod tests {
         watcher.frame(r#"{"type":"ready","person":"anna"}"#);
         assert_eq!(
             watcher.frame(r#"{"type":"paused","room":"eshop","paused":true}"#),
-            Some(Note { title: "eshop".into(), body: "The agents sent each other 10 messages in a row and are waiting for you.".into() })
+            Some(Note { room: "eshop".into(), title: "eshop".into(), body: "The agents sent each other 10 messages in a row and are waiting for you.".into() })
         );
         assert_eq!((Lang::En.open(), Lang::En.quit()), ("Open", "Quit"));
         assert_eq!((Lang::Cs.open(), Lang::Cs.quit()), ("Otevřít", "Ukončit"));

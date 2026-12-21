@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { slug } from '../../shared/name'
 import { KINDS, type AgentKind } from '../../shared/protocol'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -8,12 +9,6 @@ export type Project = { room: string; agent: string }
 
 export function home(): string {
   return process.env.AGENTMESSAGE_HOME || join(homedir(), '.agentmessage')
-}
-
-/** Lower-case ASCII, at most 64 characters: what the server accepts as a room or agent name. */
-function slug(name: string): string {
-  return name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-').replace(/^-+/, '').slice(0, 64).replace(/-+$/, '')
 }
 
 /** The kind of agent this process serves. Claude Code is the default; the others set AGENTMESSAGE_KIND. */

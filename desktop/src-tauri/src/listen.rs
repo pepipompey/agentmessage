@@ -117,7 +117,7 @@ mod tests {
         let mut notes = Vec::new();
         let end = session(&config, FAST, |note| notes.push(note));
         assert_eq!(end, End::Refused);
-        assert_eq!(notes, [Note { title: "petr/eshop (eshop)".into(), body: "ahoj".into() }]);
+        assert_eq!(notes, [Note { room: "eshop".into(), title: "petr/eshop (eshop)".into(), body: "ahoj".into() }]);
     }
 
     #[test]

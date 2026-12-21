@@ -36,7 +36,12 @@ button:active { transform: scale(.9); }
 
 #app { display: grid; grid-template-columns: 320px 1fr; grid-template-rows: 100%; height: 100dvh; }
 nav { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--line); }
-nav h1 { font-size: 28px; letter-spacing: -.02em; padding: 18px 18px 8px; }
+.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 10px 8px 18px; }
+.top h1 { font-size: 28px; letter-spacing: -.02em; }
+#compose svg { display: block; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.200; stroke-linecap: round; stroke-linejoin: round; }
+#new { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 14px 8px; animation: rise .25s var(--glide) both; }
+#new input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+#new .error { flex-basis: 100%; }
 .search { display: flex; align-items: center; gap: 6px; margin: 0 14px 8px; padding: 0 9px; border-radius: 10px; background: var(--fill); color: var(--muted); }
 .search:focus-within { outline: 2px solid var(--mine); }
 .search svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.800; stroke-linecap: round; }
@@ -194,7 +199,8 @@ header h2 { margin-top: 3px; font-size: 11px; font-weight: 600; }
   #app nav, #app section { grid-area: 1 / 1; transition: transform .38s var(--glide), visibility .38s; }
   #app section { transform: translateX(100%); visibility: hidden; }
   #app.in-conversation nav { transform: translateX(-28%); visibility: hidden; }
-  #app.in-conversation section { transform: none; visibility: visible; }
+  /* Visible from the first moment, so that the message field can take the cursor while the screen slides in. */
+  #app.in-conversation section { transform: none; visibility: visible; transition: transform .38s var(--glide), visibility 0s; }
   #back { display: block; }
   :root { font-size: 17px; }
   .bubble { max-width: 80%; }

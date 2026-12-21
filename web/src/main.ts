@@ -1,3 +1,4 @@
+import { slug } from '../../shared/name'
 import { CLOSE_AUTH, type ClientFrame, type History, type Member, type Message, type Older, type RoomSummary, type ServerFrame } from '../../shared/protocol'
 import { dateFormat, language, setLanguage, t } from './i18n'
 import { matches } from './model'
@@ -13,7 +14,7 @@ const TYPING_LIMIT_MS = 180_000
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const app = $('app'), login = $<HTMLFormElement>('login'), thread = $('thread'), roomList = $('rooms')
 const text = $<HTMLTextAreaElement>('text'), sendError = $('send-error'), search = $<HTMLInputElement>('search')
-const confirmBar = $('confirm')
+const confirmBar = $('confirm'), newForm = $<HTMLFormElement>('new'), newName = $<HTMLInputElement>('new-name')
 
 let me = ''
 let rooms: RoomSummary[] = []
@@ -79,7 +80,8 @@ function renderConversation() {
   app.classList.toggle('in-conversation', !!current)
   $('room-name').textContent = current || 'agentmessage'
   $<HTMLFormElement>('composer').hidden = !current
-  $('delete').hidden = !current
+  // A conversation just named does not exist until its first message.
+  $('delete').hidden = !open?.messages.length
   if (!current || !open) {
     showNotice(thread, t(current ? 'loading' : 'pick'))
     $('members').replaceChildren()
@@ -182,7 +184,8 @@ function apply(frame: ServerFrame) {
     const summary = rooms.find(r => r.room === message.room)
     const latest = { lastSeq: message.seq, lastTs: message.ts, lastText: message.text }
     if (summary) Object.assign(summary, latest)
-    else rooms.push({ room: message.room, paused: false, members: [], ...latest })
+    // The open conversation may know its agents already, from before anybody wrote.
+    else rooms.push({ room: message.room, paused: false, members: message.room === current && open ? open.members : [], ...latest })
     if (message.room === current) {
       if (open) open.messages = merge(open.messages, [message])
       else arrived.push(message)
@@ -300,6 +303,35 @@ thread.addEventListener('animationend', event => {
 })
 
 search.addEventListener('input', listRooms)
+
+function compose(show: boolean) {
+  newForm.hidden = !show
+  $('compose').setAttribute('aria-expanded', String(show))
+  $('new-error').textContent = ''
+  newName.value = ''
+  if (show) newName.focus()
+}
+$('compose').addEventListener('click', () => compose(!!newForm.hidden))
+newForm.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return
+  compose(false)
+  $('compose').focus()
+})
+/** Opens the conversation under the name the server and the plugins would give it; it comes to be with its first message. */
+newForm.addEventListener('submit', event => {
+  event.preventDefault()
+  const room = slug(newName.value)
+  if (!room) {
+    $('new-error').textContent = t('newBad')
+    return
+  }
+  compose(false)
+  if (room === current) return text.focus()
+  // The message field is shown only once the page has turned to the conversation, which the listener below does first.
+  // It may still be sliding in from the side, and must not be scrolled to.
+  window.addEventListener('hashchange', () => text.focus({ preventScroll: true }), { once: true })
+  location.hash = encodeURIComponent(room)
+})
 /** A double click on a bubble offers the six reactions Messages has; the one already chosen takes it back. */
 const TAPBACKS = ['❤️', '👍', '👎', '😂', '‼️', '❓']
 let picker: HTMLElement | null = null

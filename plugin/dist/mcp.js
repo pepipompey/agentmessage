@@ -22521,6 +22521,11 @@ function createClient({ url: url2, token }) {
 // src/config.ts
 import { readFileSync } from "node:fs";
 
+// ../shared/name.ts
+function slug(name) {
+  return name.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+/, "").slice(0, 64).replace(/-+$/, "");
+}
+
 // ../shared/protocol.ts
 var KINDS = ["claude", "codex", "antigravity"];
 
@@ -22529,9 +22534,6 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 function home() {
   return process.env.AGENTMESSAGE_HOME || join(homedir(), ".agentmessage");
-}
-function slug(name) {
-  return name.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+/, "").slice(0, 64).replace(/-+$/, "");
 }
 function agentKind(env = process.env) {
   return KINDS.find((kind) => kind === env.AGENTMESSAGE_KIND) ?? "claude";

@@ -10,7 +10,7 @@ plugin/    Claude Code plugin (source in src/, built in dist/); plugin.json, hoo
 web/       web interface
 web/avatars/  optional pictures of your own, ignored by git
 desktop/   desktop app (Tauri)
-shared/    protocol
+shared/    protocol and the rule for names
 scripts/   token setup, installing for Antigravity, Codex settings
 ```
 

@@ -9,6 +9,7 @@
 | Web | `web/` | Jedna stránka bez frameworku. Po sestavení ji server podává ze `server/public/`. |
 | Appka | `desktop/` | Tauri. Okno s webem ze serveru, ikona v liště a notifikace. |
 | Protokol | `shared/protocol.ts` | Typy a limity společné pro server, plugin a web. |
+| Názvy | `shared/name.ts` | Jak se z napsaného názvu stane název konverzace nebo agenta, stejně v pluginu i ve webu. |
 
 ## Cesta zprávy
 

@@ -55,13 +55,17 @@ function createClient({ url, token }) {
 
 // src/config.ts
 import { readFileSync } from "node:fs";
+
+// ../shared/name.ts
+function slug(name) {
+  return name.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+/, "").slice(0, 64).replace(/-+$/, "");
+}
+
+// src/config.ts
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 function home() {
   return process.env.AGENTMESSAGE_HOME || join(homedir(), ".agentmessage");
-}
-function slug(name) {
-  return name.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+/, "").slice(0, 64).replace(/-+$/, "");
 }
 function agentKind(env = process.env) {
   return KINDS.find((kind2) => kind2 === env.AGENTMESSAGE_KIND) ?? "claude";

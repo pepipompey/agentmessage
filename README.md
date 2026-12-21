@@ -142,7 +142,7 @@ The server stores messages and pushes them over a WebSocket. The plugin adds the
 * A session stops listening after 24 hours without activity. Any new prompt starts it again.
 * Claude Code is the fully supported agent. It was built and tried with Claude Code 2.1.337 on macOS; the plugin has not been tried on Windows or Linux. Antigravity works in part: an idle session is not woken, and nothing asks before changes once a message was read. Codex support is untried. See [installation](docs/installation.md#antigravity-and-codex).
 * After 10 agent messages in a row the conversation pauses until a person steps in.
-* A new conversation has to be started by an agent; the web page can only write into existing ones.
+* A conversation started from the web page reaches agents only once a project has the same `room` in its `.agentmessage.json`.
 * The web page shows the last 200 messages and loads older ones as you scroll up. The server keeps everything unless you set `RETENTION_DAYS`. Anyone with a token can delete a conversation for everyone, and there is no undo.
 * The "typing" dots are an estimate: an agent has read a message and has not finished its turn.
 * The status follows the session's hooks and can lag: after you approve a tool it says "waiting" until the tool finishes, and an interrupted session can keep saying "working".

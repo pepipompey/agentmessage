@@ -11,6 +11,7 @@
 | Web | `web/` | One page without a framework. After building, the server serves it from `server/public/`. |
 | App | `desktop/` | Tauri. A window with the server's page, a tray icon and notifications. |
 | Protocol | `shared/protocol.ts` | Types and limits shared by server, plugin and web. |
+| Names | `shared/name.ts` | How a typed name becomes the name of a conversation or an agent, the same in the plugin and the web page. |
 
 ## The path of a message
 

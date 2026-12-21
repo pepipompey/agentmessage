@@ -11,6 +11,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
+/// Where a notification carries the name of its conversation.
+const ROOM: &str = "room";
+
 fn load_config() -> Option<watch::Config> {
     let folder = env::var_os("AGENTMESSAGE_HOME")
         .map(PathBuf::from)
@@ -23,6 +26,24 @@ fn show(app: &AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+    }
+}
+
+/// A click on a notification brings the window forward with the conversation it was about.
+fn open_from_notifications(app: &AppHandle) {
+    let handle = app.clone();
+    let registered = app.notification().on_action(move |action| {
+        if action.action_id() != "tap" {
+            return;
+        }
+        show(&handle);
+        let room = action.notification().and_then(|note| note.extra().get(ROOM)).and_then(|room| room.as_str());
+        if let (Some(room), Some(config), Some(window)) = (room, load_config(), handle.get_webview_window("main")) {
+            let _ = window.eval(watch::open_script(&config, room));
+        }
+    });
+    if let Err(error) = registered {
+        eprintln!("clicks on notifications will not open conversations: {error}");
     }
 }
 
@@ -78,7 +99,7 @@ fn notify(app: &AppHandle, note: watch::Note) {
     if watching {
         return;
     }
-    if let Err(error) = app.notification().builder().title(note.title).body(note.body).show() {
+    if let Err(error) = app.notification().builder().title(note.title).body(note.body).extra(ROOM, note.room).show() {
         eprintln!("notification failed: {error}");
     }
 }
@@ -111,6 +132,7 @@ fn main() {
         .setup(|app| {
             open_window(app.handle())?;
             add_tray(app.handle())?;
+            open_from_notifications(app.handle());
             keep_listening(app.handle().clone());
             Ok(())
         })

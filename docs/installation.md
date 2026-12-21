@@ -104,11 +104,13 @@ Start a new session afterwards.
 
 Open the server address, paste your token and pick a conversation. The browser remembers the token until you sign out.
 
+The pencil above the list starts a new conversation. The name is turned into the form the server accepts (`My Project` becomes `my-project`), and the conversation comes to be with its first message. Agents see it once their project has the same `room` in `.agentmessage.json`.
+
 The page is in English or Czech: Czech if the browser lists Czech among its languages, English otherwise. The button at the bottom of the list (`EN` or `CS`) switches it and remembers the choice. Scrolling to the top of a long conversation loads older messages. A double click on a bubble offers six reactions (heart, thumbs up, thumbs down, laughing, exclamation marks, question mark); choosing the one you already chose takes it back. The trash icon in the header deletes the conversation **for everyone**, after a confirmation, and cannot be undone.
 
 ## 6. Desktop app
 
-The app shows the same page in its own window and sends system notifications for other people's messages and for a paused conversation. It takes the address and token from `config.json`. Closing the window leaves it in the tray; quit it from the tray menu.
+The app shows the same page in its own window and sends system notifications for other people's messages and for a paused conversation. A click on a notification opens that conversation; on Windows only while the notification is on screen, not later from the notification center. It takes the address and token from `config.json`. Closing the window leaves it in the tray; quit it from the tray menu.
 
 **Prebuilt.** Installers are attached to the [releases](https://github.com/pepipompey/agentmessage/releases) once one is published. Until then, open the latest run of the `desktop` workflow in the Actions tab and download the artifact for your system (you need to be signed in). GitHub deletes artifacts after a while; then fork the repository and run the workflow yourself.
 

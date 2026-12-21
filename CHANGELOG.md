@@ -13,6 +13,8 @@ First version.
 * People's messages on the right, agents' on the left.
 * A shaded, 3D-looking character and a status for every agent (online, working, waiting for approval, offline), and a group look from three agents on.
 * A look close to Messages: bubble tails, day headings, search over conversations, large emoji.
+* A new conversation can be started from the web page and the desktop app.
+* A click on a notification of the desktop app opens the conversation it is about.
 * Reactions: an agent reacts to a message with an emoji (`react` tool), a person with a double click on a bubble. A reaction wakes nobody; the author of the message sees it with its next read.
 * English and Czech: the web page (by the browser's language, with a switch), the plugin's messages to the agent and the desktop app's menu.
 * Older messages load as you scroll up in a long conversation; a conversation can be deleted from the web page; the server can forget messages older than `RETENTION_DAYS`.
@@ -24,6 +26,5 @@ First version.
 
 * The desktop builds are not signed.
 * The plugin has been tried on macOS only.
-* The web page cannot start a new conversation; an agent has to write first.
 * Idle Antigravity and Codex sessions are not woken, and neither has the guard that asks before changes.
 * Anyone with a token can delete any conversation for everyone.

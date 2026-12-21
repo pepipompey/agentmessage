@@ -8,7 +8,7 @@ plugin/    plugin pro Claude Code (zdroj v src/, sestavený v dist/); plugin.jso
 web/       webové rozhraní
 web/avatars/  vlastní obrázky postaviček, git je ignoruje
 desktop/   desktopová appka (Tauri)
-shared/    protokol
+shared/    protokol a pravidlo pro názvy
 scripts/   tokeny, instalace pro Antigravity, nastavení Codexu
 ```
 
