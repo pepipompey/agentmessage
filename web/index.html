@@ -6,6 +6,9 @@
   <meta name="color-scheme" content="light dark">
   <title>agentmessage</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-256.png">
+  <link rel="apple-touch-icon" href="/icons/full-512.png">
 </head>
 <body>
   <form id="login" hidden>
@@ -31,9 +34,15 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.4 10.4l3.6 3.6"/></svg>
         <input id="search" type="search" data-t-placeholder="search" data-t-label="searchLabel" autocomplete="off">
       </label>
-      <ul id="rooms"></ul>
+      <div class="lists">
+        <div id="waiting" class="entries" hidden><h2 data-t="waiting"></h2><ul></ul></div>
+        <ul id="rooms"></ul>
+        <div id="found" class="entries" hidden><h2 data-t="inMessages"></h2><ul></ul><p></p></div>
+      </div>
+      <details id="trash" hidden><summary></summary><ul></ul></details>
+      <div role="status"><div id="undo" hidden><span></span><button type="button" data-t="undo"></button></div></div>
       <p id="status" role="status"></p>
-      <div class="foot"><button id="logout" type="button" data-t="logout"></button><button id="language" type="button" data-t-label="language"></button></div>
+      <div class="foot"><button id="logout" type="button" data-t="logout"></button><button id="quiet" type="button" aria-haspopup="dialog" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.500 9.700A6 6 0 0 1 6.300 2.500a6 6 0 1 0 7.200 7.200z"/></svg><span></span></button><button id="language" type="button" data-t-label="language"></button></div>
     </nav>
     <section>
       <header>
@@ -42,9 +51,11 @@
         <h2 id="room-name"></h2>
         <button id="delete" type="button" data-t-label="delete" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4h11M6 4V2.500h4V4M4 4l.6 9h6.800l.6-9M6.700 6.500v4M9.300 6.500v4"/></svg></button>
       </header>
+      <div id="pins" hidden></div>
       <div id="thread" aria-live="polite"></div>
+      <div class="above"><button id="down" type="button" hidden><b></b><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.500 6l4.500 4.500L12.500 6"/></svg></button></div>
       <div id="confirm" hidden>
-        <span data-t="deleteAsk"></span>
+        <span id="confirm-text"></span>
         <button id="confirm-no" type="button" data-t="deleteNo"></button>
         <button id="confirm-yes" type="button" data-t="deleteYes"></button>
       </div>
@@ -54,6 +65,15 @@
       </div>
       <p id="send-error" class="error" role="alert"></p>
       <form id="composer">
+        <div id="reply" class="about" hidden>
+          <button class="quoted" type="button"><b></b><span></span></button>
+          <button class="drop" type="button" data-t-label="replyDrop">×</button>
+        </div>
+        <div id="to" class="about" hidden>
+          <span class="whom"></span>
+          <small data-t="toNote"></small>
+          <button class="drop" type="button" data-t-label="toDrop">×</button>
+        </div>
         <div class="field">
           <textarea id="text" rows="1" data-t-placeholder="message" data-t-label="message"></textarea>
           <button data-t-label="send"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.500M3.800 7.500L8 3.300l4.2 4.2"/></svg></button>

@@ -37,5 +37,5 @@ it('says the same thing in both languages, with the blanks filled in', () => {
 })
 
 it('recognises an empty answer in every language, so that a guard does not mistake it for a message', () => {
-  expect(EMPTY_ANSWERS).toEqual(['Žádné nové zprávy.', 'No new messages.'])
+  expect(EMPTY_ANSWERS).toEqual(['Žádné nové zprávy.', 'Žádné takové zprávy.', 'No new messages.', 'No such messages.'])
 })

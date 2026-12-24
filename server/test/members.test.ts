@@ -29,7 +29,8 @@ const waiter = (room: string, who: Who, agent: string, kind?: 'codex') =>
 
 it('shows an agent online while it listens and offline after', async () => {
   const client = await waiter('s1', 'petr', 'shop')
-  expect(await members('s1')).toEqual<Member[]>([{ agent: 'petr/shop', kind: 'claude', status: 'online' }])
+  // Its hello gave no version, as one of a plugin from before versions were counted.
+  expect(await members('s1')).toEqual<Member[]>([{ agent: 'petr/shop', kind: 'claude', status: 'online', seen: expect.any(Number), old: true }])
   client.socket.close(1000)
   await vi.waitFor(async () => expect(await statusOf('s1', 'petr/shop')).toBe('offline'))
 })
@@ -75,13 +76,13 @@ it('counts agents that only wrote, never people', async () => {
   await api('/api/messages', 'petr', { room: 's6', text: 'x' })
   expect((await members('s6')).map(m => m.agent)).toEqual(['anna/a'])
   const rooms = await (await api('/api/rooms', 'anna')).json<RoomSummary[]>()
-  expect(rooms.find(r => r.room === 's6')!.members).toEqual([{ agent: 'anna/a', kind: 'claude', status: 'offline' }])
+  expect(rooms.find(r => r.room === 's6')!.members).toEqual([{ agent: 'anna/a', kind: 'claude', status: 'offline', seen: expect.any(Number) }])
 })
 
 it('tells the web when members change', async () => {
   const web = await connect({ type: 'hello', token: 'test-anna', role: 'web' })
   const client = await waiter('s7', 'petr', 'shop')
-  await vi.waitFor(() => expect(web.lists().at(-1)).toEqual([{ agent: 'petr/shop', kind: 'claude', status: 'online' }]))
+  await vi.waitFor(() => expect(web.lists().at(-1)).toMatchObject([{ agent: 'petr/shop', kind: 'claude', status: 'online' }]))
   await report('s7', 'petr', 'shop', 'working')
   await vi.waitFor(() => expect(web.lists().at(-1)![0].status).toBe('working'))
   await report('s7', 'petr', 'shop', 'offline')

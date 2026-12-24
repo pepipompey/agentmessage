@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -59,4 +59,86 @@ it('writes the language into the config when asked to, and refuses one it does n
   expect(run(...args, '--lang', 'de').status).toBe(1)
   expect(run('--lang', 'cs', ...args).status).toBe(0)
   expect(json(join(home, 'config.json')).language).toBe('cs')
+})
+
+it('never shows what is in a broken file, as it may be a token', () => {
+  writeFileSync(join(dir, '.tokens.json'), '{"petr":"s3cret-token",}')
+  for (const broken of [run(...args), run('--invite', 'petr')]) {
+    expect(broken.status).toBe(1)
+    expect(broken.stderr).toContain('.tokens.json')
+    expect(broken.stdout + broken.stderr).not.toContain('s3cret')
+  }
+})
+
+const invitation = () => readFileSync(join(dir, 'invite-petr.txt'), 'utf8')
+
+it('writes an invitation with everything the other person needs, for their eyes only', () => {
+  run(...args)
+  const { anna, petr } = json(join(dir, '.tokens.json'))
+  const result = run('--invite', 'petr')
+  expect([result.status, result.stderr]).toEqual([0, ''])
+  const text = invitation()
+  expect(text).toContain('claude plugin marketplace add pepipompey/agentmessage')
+  expect(text).toContain('claude plugin install agentmessage@agentmessage')
+  expect(text).toContain('.agentmessage.json')
+  const config = text.split('\n').find(line => line.includes('"token"'))!
+  expect(JSON.parse(config)).toEqual({ url: 'https://agentmessage-abc.example.workers.dev', token: petr })
+  expect(text).not.toContain(anna)
+  expect(statSync(join(dir, 'invite-petr.txt')).mode & 0o777).toBe(0o600)
+  expect(result.stdout).toContain('invite-petr.txt')
+  expect(result.stdout).toContain('password manager')
+  expect(result.stdout).not.toContain(petr)
+})
+
+it('does not write the token into a file somebody may already have open', () => {
+  run(...args)
+  writeFileSync(join(dir, 'open.txt'), 'old', { mode: 0o644 })
+  linkSync(join(dir, 'open.txt'), join(dir, 'invite-petr.txt'))
+  expect(run('--invite', 'petr').status).toBe(0)
+  expect(readFileSync(join(dir, 'open.txt'), 'utf8')).toBe('old')
+  expect(invitation()).toContain(json(join(dir, '.tokens.json')).petr)
+  expect(statSync(join(dir, 'invite-petr.txt')).mode & 0o777).toBe(0o600)
+})
+
+it('invites in the language asked for, otherwise in mine, otherwise in English', () => {
+  run('--lang', 'cs', ...args)
+  run('--invite', 'petr')
+  expect(invitation()).toContain('Vytvořte soubor')
+  expect(invitation()).not.toContain('"language"')
+  run('--invite', 'petr', '--lang', 'en')
+  expect(invitation()).toContain('Create the file')
+  expect(invitation()).toContain('"language":"en"')
+})
+
+it('invites nobody without a token, and does not guess the server', () => {
+  expect(run('--invite', 'petr').stderr).toContain('no token')
+  run(...args)
+  for (const person of ['iva', 'constructor', '__proto__']) {
+    const result = run('--invite', person)
+    expect([result.status, existsSync(join(dir, `invite-${person}.txt`))]).toEqual([1, false])
+    expect(result.stderr).toContain('no token')
+  }
+  // My config belongs to another server: its address would send the token elsewhere.
+  mkdirSync(home, { recursive: true })
+  writeFileSync(join(home, 'config.json'), '{"url":"https://other.example","token":"other"}')
+  expect(run('--invite', 'petr').stderr).toContain('--url')
+  expect(existsSync(join(dir, 'invite-petr.txt'))).toBe(false)
+  expect(run('--invite', 'petr', '--url', 'https://am.example').status).toBe(0)
+  expect(invitation()).toContain('"url":"https://am.example"')
+})
+
+it('refuses an invitation it does not understand', () => {
+  run(...args)
+  for (const bad of [['../petr'], ['Petr'], [''], ['petr', 'iva'], ['petr', '--name', 'x'], ['petr', '--url', 'http://am.example']]) {
+    const result = run('--invite', ...bad)
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Usage')
+  }
+})
+
+it('keeps invitations and tokens out of git', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url))
+  for (const file of ['invite-petr.txt', 'scripts/invite-petr.txt', '.tokens.json']) {
+    expect(spawnSync('git', ['check-ignore', '-q', file], { cwd: root }).status, file).toBe(0)
+  }
 })

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -83,4 +83,67 @@ it('keeps quiet when the server refuses, and does not believe it was told', asyn
   await hook('PermissionRequest')
   await hook('PostToolUse')
   expect(states()).toEqual(['approval'])
+})
+
+it('says which protocol it speaks and when the event happened', async () => {
+  const before = Date.now()
+  await hook('Stop')
+  expect(requests[0].body.v).toBe(2)
+  // The start of the hook, not the moment of sending: a slow hook must not look newer than the one after it.
+  expect(requests[0].body.at).toBeGreaterThanOrEqual(before - 5)
+  expect(requests[0].body.at).toBeLessThan(before + 1000)
+})
+
+it('is online again after an interrupt and after a turn that failed', async () => {
+  await hook('UserPromptSubmit')
+  await hook('Interrupt')
+  await hook('UserPromptSubmit')
+  await hook('StopFailure')
+  expect(states()).toEqual(['working', 'online', 'working', 'online'])
+})
+
+it('says that it still works, but only once in five minutes', async () => {
+  const status = join(home, 'state', 's1.status')
+  const ago = (minutes: number) => { const at = Date.now() / 1000 - minutes * 60; utimesSync(status, at, at) }
+  await hook('UserPromptSubmit')
+  ago(4)
+  await hook('PostToolUse')
+  expect(states()).toEqual(['working'])
+  ago(6)
+  await hook('PostToolUse')
+  await hook('PostToolUse')
+  expect(states()).toEqual(['working', 'working'])
+  ago(6)
+  answer = 500 // a server that is down is not asked after every tool
+  await hook('PostToolUse')
+  await hook('PostToolUse')
+  answer = 204
+  expect(states()).toHaveLength(3)
+  await hook('Stop')
+  ago(6)
+  await hook('PostToolUse')
+  expect(states()).toEqual(['working', 'working', 'working', 'online'])
+})
+
+it('works again when the end of a turn was refused', async () => {
+  await hook('UserPromptSubmit')
+  await hook('Stop')
+  writeFileSync(join(home, 'state', 's1.busy'), String(Date.now()))
+  await hook('PostToolUse')
+  await hook('PostToolUse')
+  expect(states()).toEqual(['working', 'online', 'working'])
+})
+
+it('shows with every tool that the turn goes on, but never starts one', async () => {
+  const busy = join(home, 'state', 's1.busy')
+  await hook('PostToolUse')
+  expect(existsSync(busy)).toBe(false)
+  mkdirSync(join(home, 'state'), { recursive: true })
+  for (const event of ['PostToolUse', 'PostToolUseFailure']) {
+    writeFileSync(busy, '1')
+    utimesSync(busy, 1, 1)
+    await hook(event)
+    expect(Date.now() - statSync(busy).mtimeMs).toBeLessThan(5000)
+    expect(readFileSync(busy, 'utf8')).toBe('1')
+  }
 })

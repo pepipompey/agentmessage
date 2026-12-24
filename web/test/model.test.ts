@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Message } from '../../shared/protocol'
-import { isMine, isRead, matches } from '../src/model'
+import { isMine, isRead, matches, oneLine } from '../src/model'
 
 const m = (more: Partial<Message> = {}): Message =>
   ({ seq: 1, room: 'r', from: 'anna/a', kind: 'agent', to: null, text: 'x', ts: 0, ...more })
@@ -32,4 +32,8 @@ it('finds a conversation by any part of its name or last message, with or withou
   expect(matches(' ESH ', 'eshop', '')).toBe(true)
   expect(matches('', 'eshop', '')).toBe(true)
   expect(matches('web', 'eshop', 'ahoj')).toBe(false)
+})
+
+it('shows code in a one-line preview without its marks', () => {
+  expect(oneLine('Pole `currency`:\n```ts\ntype A = 1\n```\njeden ` zůstane')).toBe('Pole currency: type A = 1 jeden ` zůstane')
 })

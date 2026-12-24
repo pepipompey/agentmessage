@@ -1,5 +1,5 @@
 // A short wait for the answer to what an agent just wrote, over the same socket a waiter uses.
-import type { AgentKind } from '../../shared/protocol'
+import { PROTOCOL, type AgentKind } from '../../shared/protocol'
 import type { Project, User } from './config'
 
 export type Found = { from: string; count: number; newest: number }
@@ -26,7 +26,7 @@ export function waitForReply(user: User, project: Project, kind: AgentKind, ms: 
     }
     const timer = setTimeout(() => finish(null), ms)
     socket.addEventListener('open', () => socket.send(JSON.stringify(
-      { type: 'hello', token: user.token, role: 'waiter', room: project.room, agent: project.agent, since: Date.now(), kind })))
+      { type: 'hello', token: user.token, role: 'waiter', room: project.room, agent: project.agent, since: Date.now(), kind, v: PROTOCOL })))
     socket.addEventListener('message', event => {
       let frame: { type?: string; person?: string; unread?: Heard[]; message?: Heard }
       try { frame = JSON.parse(String(event.data)) } catch { return }

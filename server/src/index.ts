@@ -1,5 +1,6 @@
-import { KINDS, MAX_TEXT_BYTES, STATES, type AgentKind, type Status } from '../../shared/protocol'
-import { isAgentName, isEmoji, isName, personFor } from './auth'
+import { KINDS, MAX_TEXT_BYTES, PAGE_SIZE, STATES, type AgentKind, type Status } from '../../shared/protocol'
+import { isAgentName, isEmoji, isName, isVersion, personFor } from './auth'
+import { bytes, gitStamp, isCount, isFlag, isId, isSeq, printable, searched, workReport } from './body'
 import type { Hub } from './hub'
 
 export { Hub } from './hub'
@@ -12,10 +13,112 @@ export interface Env {
   RETENTION_DAYS?: string
 }
 
-const fail = (status: number, error: string) => Response.json({ error }, { status })
-// Control characters can drive the reader's terminal, and bidi overrides show text other than what it says.
-const UNPRINTABLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g
+const MAX_QUIET_MS = 30 * 86_400_000
+const fail = (status: number, error: string, more?: object) => Response.json({ error, ...more }, { status })
 const badRequest = () => fail(400, 'bad_request')
+const done = () => new Response(null, { status: 204 })
+const STATUS: Record<string, number> = { loop_limit: 429, rate_limited: 429, no_message: 404, not_yours: 403 }
+const refuse = (error: string, more?: object) => fail(STATUS[error] ?? 400, error, more)
+
+type Body = Record<string, unknown>
+type Call = { hub: DurableObjectStub<Hub>; person: string; body: Body }
+/** `from` is the agent that asks, or the person when no agent is given. */
+type RoomCall = Call & { room: string; from: string; agent: string | undefined }
+
+/** Requests that belong to no conversation, or say in their own way to which. */
+const GENERAL: Record<string, (call: Call) => Promise<Response>> = {
+  async '/api/search'({ hub, person, body: { q, room } }) {
+    const query = searched(q)
+    if (!query || (room !== undefined && !isName(room))) return badRequest()
+    const found = await hub.search(person, query, room)
+    return found ? Response.json(found) : refuse('rate_limited')
+  },
+  async '/api/quiet'({ hub, person, body: { until } }) {
+    if (until !== null && !(typeof until === 'number' && until <= Date.now() + MAX_QUIET_MS)) return badRequest()
+    await hub.quiet(person, until !== null && until > Date.now() ? until : null)
+    return done()
+  },
+  async '/api/restore'({ hub, body: { id } }) {
+    if (!isId(id)) return badRequest()
+    return await hub.restore(id) ? done() : fail(404, 'not_found')
+  },
+  async '/api/delete'({ hub, person, body: { id, room } }) {
+    if (id !== undefined) return !isId(id) ? badRequest() : await hub.deleteForever(id) ? done() : fail(404, 'not_found')
+    if (!isName(room)) return badRequest()
+    await hub.deleteRoom(room, person)
+    return done()
+  },
+}
+
+const IN_ROOM: Record<string, (call: RoomCall) => Promise<Response>> = {
+  async '/api/continue'({ hub, room }) {
+    await hub.resume(room)
+    return done()
+  },
+  async '/api/messages'({ hub, room, from, agent, body: { to, text, id, urgent, ask, replyTo, git } }) {
+    const clean = printable(text)
+    if (!clean.trim()) return badRequest()
+    if (to !== undefined && !isAgentName(to) && !isName(to)) return badRequest()
+    if ((id !== undefined && !isId(id)) || (replyTo !== undefined && !isSeq(replyTo)) || !isFlag(urgent) || !isFlag(ask)) return badRequest()
+    // Both want something of somebody, so they have to say of whom.
+    if ((urgent || ask) && to === undefined) return badRequest()
+    const stamp = gitStamp(git)
+    if (stamp === null) return badRequest()
+    if (bytes(clean) > MAX_TEXT_BYTES) return fail(413, 'too_long')
+    const result = await hub.post({
+      room, from, kind: agent === undefined ? 'human' : 'agent', to: to ?? null, text: clean, id, urgent, ask, replyTo, git: stamp,
+    })
+    if (!('error' in result)) return Response.json(result)
+    return refuse(result.error, result.known && { known: result.known })
+  },
+  async '/api/read'({ hub, room, from, agent }) {
+    return agent === undefined ? badRequest() : Response.json(await hub.read(room, from))
+  },
+  async '/api/ack'({ hub, room, from, agent, body: { seq, reactions } }) {
+    if (agent === undefined || !isCount(seq) || (reactions !== undefined && !isCount(reactions))) return badRequest()
+    await hub.ack(room, from, seq, reactions)
+    return done()
+  },
+  async '/api/status'({ hub, room, from, agent, body: { state, kind, at, v } }) {
+    if (agent === undefined || !STATES.includes(state as Status)) return badRequest()
+    if (kind !== undefined && !KINDS.includes(kind as AgentKind)) return badRequest()
+    if ((at !== undefined && !Number.isFinite(at)) || (v !== undefined && !isVersion(v))) return badRequest()
+    // A clock that runs ahead must not lock out everything reported later.
+    const when = Math.min(at as number | undefined ?? Date.now(), Date.now())
+    await hub.report(room, from, state as Status, when, kind as AgentKind | undefined, v)
+    return done()
+  },
+  async '/api/react'({ hub, room, from, body: { seq, emoji, remove } }) {
+    if (!isSeq(seq) || !isFlag(remove) || (!remove && !isEmoji(emoji))) return badRequest()
+    const result = await hub.react(room, seq, from, remove ? null : emoji as string)
+    return result === 'ok' ? done() : refuse(result)
+  },
+  async '/api/who'({ hub, room, from, agent }) {
+    return agent === undefined ? badRequest() : Response.json(await hub.who(room, from))
+  },
+  async '/api/recall'({ hub, person, room, agent, body: { last = PAGE_SIZE, query } }) {
+    const wanted = query === undefined ? undefined : searched(query)
+    if (agent === undefined || wanted === null || !isSeq(last) || last > PAGE_SIZE) return badRequest()
+    const found = await hub.recall(person, room, last, wanted)
+    return found ? Response.json(found) : refuse('rate_limited')
+  },
+  // What is pinned stands for what people agreed on, so an agent cannot do it.
+  async '/api/pin'({ hub, room, from, agent, body: { seq, remove } }) {
+    if (agent !== undefined || !isSeq(seq) || !isFlag(remove)) return badRequest()
+    const result = await hub.pin(room, seq, from, remove ?? false)
+    return result === 'ok' ? done() : refuse(result)
+  },
+  async '/api/close'({ hub, room, from, body: { seq } }) {
+    if (!isSeq(seq)) return badRequest()
+    const result = await hub.close(room, seq, from)
+    return result === 'ok' ? done() : refuse(result)
+  },
+  async '/api/work'({ hub, room, from, agent, body }) {
+    const report = workReport(body)
+    if (agent === undefined || !report) return badRequest()
+    return await hub.reportWork(room, from, report) ? done() : refuse('rate_limited')
+  },
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -35,66 +138,24 @@ export default {
     const route = `${request.method} ${url.pathname}`
 
     if (route === 'GET /api/rooms') return Response.json(await hub.rooms())
-    if (route === 'GET /api/messages') {
+    if (route === 'GET /api/trash') return Response.json(await hub.trash())
+    if (route === 'GET /api/messages' || route === 'GET /api/work') {
       const room = url.searchParams.get('room')
       if (!isName(room)) return badRequest()
+      if (route === 'GET /api/work') return Response.json({ files: await hub.work(room) })
       const before = url.searchParams.get('before')
       if (before === null) return Response.json(await hub.history(room))
       return /^\d{1,15}$/.test(before) ? Response.json(await hub.older(room, Number(before))) : badRequest()
     }
-    if (!['POST /api/messages', 'POST /api/read', 'POST /api/ack', 'POST /api/status', 'POST /api/continue', 'POST /api/delete', 'POST /api/react'].includes(route)) return fail(404, 'not_found')
+    const pick = <T>(routes: Record<string, T>) => request.method === 'POST' && Object.hasOwn(routes, url.pathname) ? routes[url.pathname] : undefined
+    const general = pick(GENERAL), inRoom = pick(IN_ROOM)
+    if (!general && !inRoom) return fail(404, 'not_found')
 
-    const body = await request.json<Record<string, unknown> | null>().catch(() => null)
-    const room = body?.room
-    if (!body || !isName(room)) return badRequest()
-
-    if (route === 'POST /api/continue' || route === 'POST /api/delete') {
-      await (route === 'POST /api/delete' ? hub.deleteRoom(room) : hub.resume(room))
-      return new Response(null, { status: 204 })
-    }
-
-    const { agent, to, text } = body
-    if (agent !== undefined && !isName(agent)) return badRequest()
-
-    if (route === 'POST /api/read') {
-      return agent === undefined ? badRequest() : Response.json(await hub.read(room, `${person}/${agent}`))
-    }
-    if (route === 'POST /api/status') {
-      const { state, kind, at } = body
-      if (agent === undefined || !STATES.includes(state as Status)) return badRequest()
-      if (kind !== undefined && !KINDS.includes(kind as AgentKind)) return badRequest()
-      if (at !== undefined && !Number.isFinite(at)) return badRequest()
-      // A clock that runs ahead must not lock out everything reported later.
-      const when = Math.min(at as number | undefined ?? Date.now(), Date.now())
-      await hub.report(room, `${person}/${agent}`, state as Status, when, kind as AgentKind | undefined)
-      return new Response(null, { status: 204 })
-    }
-    if (route === 'POST /api/react') {
-      const { seq, emoji, remove } = body
-      if (!Number.isSafeInteger(seq) || (seq as number) < 1 || (remove !== undefined && typeof remove !== 'boolean')) return badRequest()
-      if (!remove && !isEmoji(emoji)) return badRequest()
-      const result = await hub.react(room, seq as number, agent === undefined ? person : `${person}/${agent}`, remove ? null : emoji as string)
-      return result === 'ok' ? new Response(null, { status: 204 }) : result === 'no_message' ? fail(404, 'no_message') : fail(429, 'rate_limited')
-    }
-    if (route === 'POST /api/ack') {
-      const { seq, reactions } = body
-      if (agent === undefined || !Number.isSafeInteger(seq) || (seq as number) < 0) return badRequest()
-      if (reactions !== undefined && (!Number.isSafeInteger(reactions) || (reactions as number) < 0)) return badRequest()
-      await hub.ack(room, `${person}/${agent}`, seq as number, reactions as number | undefined)
-      return new Response(null, { status: 204 })
-    }
-
-    const clean = typeof text === 'string' ? text.replace(UNPRINTABLE, '') : ''
-    if (!clean.trim()) return badRequest()
-    if (to !== undefined && !isAgentName(to)) return badRequest()
-    if (new TextEncoder().encode(clean).length > MAX_TEXT_BYTES) return fail(413, 'too_long')
-    const result = await hub.post({
-      room,
-      from: agent === undefined ? person : `${person}/${agent}`,
-      kind: agent === undefined ? 'human' : 'agent',
-      to: to ?? null,
-      text: clean,
-    })
-    return typeof result === 'string' ? fail(429, result) : Response.json(result)
+    const body = await request.json<Body | null>().catch(() => null)
+    if (!body) return badRequest()
+    if (general) return general({ hub, person, body })
+    const { room, agent } = body
+    if (!isName(room) || (agent !== undefined && !isName(agent))) return badRequest()
+    return inRoom!({ hub, person, body, room, agent, from: agent === undefined ? person : `${person}/${agent}` })
   },
 }

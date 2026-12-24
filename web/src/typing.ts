@@ -23,3 +23,28 @@ export function typingAfter(typing: ReadonlySet<string>, frame: ServerFrame, his
   }
   return next
 }
+
+const LIMIT_MS = 180_000
+
+/** Who is writing now. Dots also go away on their own, in case the session ended in a way nobody reported; `gone` is called then. */
+export function typists(gone: () => void) {
+  let now = new Set<string>()
+  const ends = new Map<string, ReturnType<typeof setTimeout>>()
+  function set(next: Set<string>) {
+    for (const [agent, timer] of ends) if (!next.has(agent)) { clearTimeout(timer); ends.delete(agent) }
+    for (const agent of next) {
+      if (ends.has(agent)) continue
+      ends.set(agent, setTimeout(() => {
+        now.delete(agent)
+        ends.delete(agent)
+        gone()
+      }, LIMIT_MS))
+    }
+    now = next
+  }
+  return {
+    get now(): ReadonlySet<string> { return now },
+    set,
+    follow: (frame: ServerFrame, history: History): void => set(typingAfter(now, frame, history)),
+  }
+}

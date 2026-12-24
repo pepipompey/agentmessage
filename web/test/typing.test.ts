@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { History, Message, ServerFrame } from '../../shared/protocol'
-import { typingAfter } from '../src/typing'
+import { typingAfter, typists } from '../src/typing'
 
 const m = (seq: number, from: string): Message => ({ seq, room: 'r', from, kind: 'agent', to: null, text: 'x', ts: 0 })
 const history = (more: Partial<History> = {}): History =>
@@ -39,4 +39,16 @@ it('follows the reported status', () => {
   expect(after(members('offline'), ['petr/b'])).toEqual([])
   // Without a report that it was working, "online" says nothing about whether it is still composing.
   expect(after(members('online'), ['petr/b'], history({ members: members('online').members }))).toEqual(['petr/b'])
+})
+
+it('takes the dots away after three minutes, whatever happened to the session', () => {
+  vi.useFakeTimers()
+  const gone = vi.fn()
+  const typing = typists(gone)
+  typing.follow(read('petr/b', 2), history())
+  vi.advanceTimersByTime(179_000)
+  expect([...typing.now]).toEqual(['petr/b'])
+  vi.advanceTimersByTime(1000)
+  expect([[...typing.now], gone.mock.calls.length]).toEqual([[], 1])
+  vi.useRealTimers()
 })

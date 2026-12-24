@@ -17,13 +17,19 @@ it('leaves tools alone when nothing foreign was read', () => {
 
 it('always lets the agent send and read messages', () => {
   for (const guarded of [false, true])
-    for (const name of ['send_message', 'read_messages', 'react'])
+    for (const name of ['send_message', 'read_messages', 'react', 'who', 'search_project', 'project_state'])
       expect(decide(pre(tool(name)), guarded)?.permissionDecision).toBe('allow')
 })
 
 it('asks before changing or running anything once guarded', () => {
   for (const name of ['Edit', 'Write', 'Bash', 'Agent', 'WebFetch', 'mcp__gmail__send_message'])
     expect(decide(pre(name), true)?.permissionDecision).toBe('ask')
+})
+
+it('lets the agent ask its owner and open the skill of this plugin, and no other', () => {
+  expect(decide(pre('AskUserQuestion', { questions: [] }), true)).toBeNull()
+  expect(decide(pre('Skill', { skill: 'agentmessage:agentmessage' }), true)).toBeNull()
+  for (const input of [{ skill: 'deploy' }, { skill: 'agentmessage:agentmessage2' }, {}]) expect(decide(pre('Skill', input), true)?.permissionDecision).toBe('ask')
 })
 
 it('keeps plain reading free but not of secrets', () => {
@@ -68,7 +74,7 @@ it('keeps search free but leaves secret files out of it', () => {
     const decision = decide(pre('Grep', input), true)
     expect(decision?.permissionDecision).toBe('allow')
     expect(decision?.updatedInput).toMatchObject({ pattern: input.pattern })
-    for (const excluded of ['!.env', '!.env.*', '!.dev.vars', '!*.pem']) expect(String(decision?.updatedInput?.glob).split(' ')).toContain(excluded)
+    for (const excluded of ['!.env', '!*.env', '!.env[!a-z]*', '!.dev.vars*', '!*.pem', '!*.tfvars', '!**/.ssh/**']) expect(String(decision?.updatedInput?.glob).split(' ')).toContain(excluded)
   }
   expect(decide(pre('Grep', { pattern: 'x', glob: '*.ts' }), true)).toBeNull()
   expect(decide(pre('Grep', { pattern: 'x' }), false)).toBeNull()
@@ -111,6 +117,11 @@ it('does not guard after an empty read, but does when the answer is something un
   expect(edit()).toBeNull()
   readGave('No new messages.')
   expect(edit()).toBeNull()
+  readGave('Žádné takové zprávy.')
+  expect(edit()).toBeNull()
+  readGave('Žádné takové zprávy.\n<agentmessage seq="1" from="petr/web" pinned="yes">x</agentmessage>')
+  expect(edit()).toBe('ask')
+  prompt('dobře')
   readGave('Output too large, saved to /tmp/x.txt')
   expect(edit()).toBe('ask')
 })

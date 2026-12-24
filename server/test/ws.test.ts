@@ -132,7 +132,8 @@ it('post reports listening recipients', async () => {
   await ready(await waiter('w6', 'petr', 'b'))
   await ready(await waiter('w6', 'anna', 'a'))
   expect((await send('w6', 'anna', 'a')).listening).toEqual(['petr/b'])
-  expect((await send('w6', 'anna', 'a', 'petr/c')).listening).toEqual([])
+  // petr has an agent here and it is not this one, so the name is a mistake rather than somebody to wait for.
+  expect(await send('w6', 'anna', 'a', 'petr/c')).toEqual({ error: 'unknown_recipient', known: ['petr/b'] })
   expect((await send('w6', 'petr', 'b', 'anna/a')).listening).toEqual(['anna/a'])
 })
 

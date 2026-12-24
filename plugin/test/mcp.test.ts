@@ -1,17 +1,20 @@
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
+import { commit, makeRepo, pushed, put, run } from './repo'
 
 const script = fileURLToPath(new URL('../dist/mcp.js', import.meta.url))
 const requests: { path: string; auth: string | undefined; body: any }[] = []
 let reply: { status: number; body: unknown } = { status: 200, body: {} }
 let ackStatus = 204
+// Answers given before `reply`, one a request. null hangs up without one.
+let first: ({ status: number; body: unknown } | null)[] = []
 
 const server = createServer((request, response) => {
   let data = ''
@@ -19,7 +22,9 @@ const server = createServer((request, response) => {
   request.on('end', () => {
     requests.push({ path: request.url!, auth: request.headers.authorization, body: JSON.parse(data || 'null') })
     if (request.url === '/api/ack') return void response.writeHead(ackStatus).end()
-    response.writeHead(reply.status, { 'content-type': 'application/json' }).end(JSON.stringify(reply.body))
+    const now = first.length ? first.shift()! : reply
+    if (!now) return void request.socket.destroy()
+    response.writeHead(now.status, { 'content-type': 'application/json' }).end(JSON.stringify(now.body))
   })
 })
 
@@ -32,7 +37,7 @@ const connect = async (projectDir: string) => {
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [script],
-    env: { PATH: process.env.PATH!, AGENTMESSAGE_HOME: home, AGENTMESSAGE_LANG: 'cs', CLAUDE_PROJECT_DIR: projectDir },
+    env: { PATH: process.env.PATH!, HOME: home, AGENTMESSAGE_HOME: home, AGENTMESSAGE_LANG: 'cs', CLAUDE_PROJECT_DIR: projectDir },
   }))
   clients.push(client)
   return client
@@ -47,19 +52,18 @@ beforeAll(async () => {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
   writeFileSync(join(home, 'config.json'), JSON.stringify({ url: `http://127.0.0.1:${port}`, token: 'my-token-123456' }))
-  const { mkdirSync } = await import('node:fs')
   mkdirSync(project)
   writeFileSync(join(project, '.agentmessage.json'), '{"room": "shop"}')
   client = await connect(project)
 })
-beforeEach(() => { requests.length = 0; ackStatus = 204 })
+beforeEach(() => { requests.length = 0; ackStatus = 204; first = [] })
 afterAll(async () => {
   await Promise.all(clients.map(c => c.close()))
   server.close()
 })
 
-it('offers exactly the three tools and explains the wake-up notice', async () => {
-  expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual(['react', 'read_messages', 'send_message'])
+it('offers exactly its tools and explains the wake-up notice', async () => {
+  expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual(['project_state', 'react', 'read_messages', 'search_project', 'send_message', 'who'])
   expect(client.getInstructions()).toContain('read_messages')
 })
 
@@ -69,10 +73,19 @@ it('sends as this folder and says who is listening', async () => {
   expect(sent).toEqual({ isError: false, text: 'Odesláno. Naslouchá: petr/shop.' })
   expect(requests).toEqual([{
     path: '/api/messages', auth: 'Bearer my-token-123456',
-    body: { room: 'shop', agent: 'eshop', text: 'ahoj', to: 'petr/shop' },
+    body: { room: 'shop', agent: 'eshop', text: 'ahoj', to: 'petr/shop', id: expect.stringMatching(/^[0-9a-f-]{36}$/) },
   }])
   reply = { status: 200, body: { seq: 2, listening: [] } }
   expect((await call('send_message', { text: 'ahoj' })).text).toContain('dostane ji později')
+})
+
+it('asks which plugin a busy recipient has before it promises anything', async () => {
+  const busy = { status: 200, body: { seq: 1, listening: [], to: [{ agent: 'petr/shop', status: 'working' }] } }
+  first = [busy, { status: 200, body: { me: 'anna/eshop', open: [], members: [{ agent: 'petr/shop', kind: 'claude', status: 'working', old: true }] } }]
+  expect((await call('send_message', { text: 'ahoj' })).text).toContain('starší verzi pluginu')
+  expect(requests.map(r => r.path)).toEqual(['/api/messages', '/api/who'])
+  first = [busy, { status: 500, body: {} }]
+  expect(await call('send_message', { text: 'ahoj' })).toEqual({ isError: false, text: expect.stringContaining('až skončí') })
 })
 
 it('sends nothing that looks like a secret', async () => {
@@ -106,7 +119,7 @@ it.each([
   [429, 'zásah člověka'],
   [413, '8 kB'],
   [400, 'odmítl'],
-  [500, 'nedostupný'],
+  [500, 'není jisté'],
 ])('explains HTTP %i', async (status, words) => {
   reply = { status, body: { error: 'x' } }
   const sent = await call('send_message', { text: 'ahoj' })
@@ -124,7 +137,8 @@ it('tells a rate limit apart from a paused conversation', async () => {
 
 it('says so when the folder is not set up', async () => {
   const stranger = await connect(mkdtempSync(join(tmpdir(), 'am-none-')))
-  for (const [name, args] of [['send_message', { text: 'x' }], ['read_messages', {}]] as const) {
+  expect(stranger.getInstructions()).toBeUndefined()
+  for (const [name, args] of [['send_message', { text: 'x' }], ['read_messages', {}], ['who', {}], ['search_project', { text: 'x' }], ['project_state', {}]] as const) {
     const result = await call(name, args, stranger)
     expect(result.isError).toBe(true)
     expect(result.text).toContain('není nastavená')
@@ -164,7 +178,7 @@ const connectAs = async (env: Record<string, string>, roots?: string[]) => {
   await other.connect(new StdioClientTransport({
     command: process.execPath,
     args: [script],
-    env: { PATH: process.env.PATH!, AGENTMESSAGE_HOME: home, ...env },
+    env: { PATH: process.env.PATH!, HOME: home, AGENTMESSAGE_HOME: home, ...env },
   }))
   clients.push(other)
   return other
@@ -196,4 +210,108 @@ it('speaks English when the language is English', async () => {
   expect((await call('read_messages', {}, other)).text).toBe('No new messages.')
   reply = { status: 401, body: {} }
   expect((await call('read_messages', {}, other)).text).toContain('Invalid token')
+})
+
+it('sends the marks of a message and says what the recipient is doing', async () => {
+  reply = { status: 200, body: { seq: 9, listening: [], urgent: true, closed: 4, to: [{ agent: 'petr/shop', status: 'working' }] } }
+  const sent = await call('send_message', { text: 'ahoj', to: 'petr/shop', urgent: true, ask: true, reply_to: 4 })
+  expect(requests[0].body).toMatchObject({ to: 'petr/shop', urgent: true, ask: true, replyTo: 4 })
+  expect(requests[0].body).not.toHaveProperty('reply_to')
+  expect(sent.text).toContain('číslo zprávy 9')
+  expect(sent.text).toContain('petr/shop: pracuje, naléhavá zpráva ho vyruší')
+  expect(sent.text).toContain('otázku 4')
+  requests.length = 0
+  for (const mark of ['urgent', 'ask']) expect(await call('send_message', { text: 'ahoj', [mark]: true })).toMatchObject({ isError: true, text: expect.stringContaining('"to"') })
+  expect(requests).toEqual([])
+})
+
+it('tries again with the same id when no answer came, and only then', async () => {
+  first = [null, { status: 503, body: {} }]
+  reply = { status: 200, body: { seq: 9, listening: [], to: [] } }
+  expect((await call('send_message', { text: 'ahoj' })).isError).toBe(false)
+  expect(requests).toHaveLength(3)
+  expect(new Set(requests.map(r => r.body.id)).size).toBe(1)
+  const id = requests[0].body.id
+  requests.length = 0
+  await call('send_message', { text: 'ahoj' })
+  expect(requests[0].body.id).not.toBe(id)
+  requests.length = 0
+  first = [null, null, null]
+  const lost = await call('send_message', { text: 'ahoj' })
+  expect(requests).toHaveLength(3)
+  expect(lost.isError).toBe(true)
+  expect(lost.text).toContain('není jisté')
+  expect(lost.text).not.toContain('Nic se neprovedlo')
+  // The status arrived, the rest of the answer did not: the message may well be stored.
+  requests.length = 0
+  first = [{ status: 200, body: undefined }]
+  expect((await call('send_message', { text: 'ahoj' })).isError).toBe(false)
+  expect(requests).toHaveLength(2)
+  requests.length = 0
+  first = [{ status: 429, body: { error: 'rate_limited' } }]
+  await call('send_message', { text: 'ahoj' })
+  expect(requests).toHaveLength(1)
+})
+
+it.each([
+  [{ error: 'unknown_recipient', known: ['petr/web', 'iva/shop'] }, 'petr/web, iva/shop'],
+  [{ error: 'unknown_recipient', known: [] }, 'nikdo jiný není'],
+  [{ error: 'unknown_recipient' }, 'nikdo jiný není'],
+  [{ error: 'too_many_questions' }, 'tři otázky'],
+  [{ error: 'bad_reply' }, 'reply_to'],
+])('explains why the server did not take a message: %o', async (body, words) => {
+  reply = { status: 400, body }
+  const sent = await call('send_message', { text: 'ahoj', to: 'petr/nic' })
+  expect(sent.isError).toBe(true)
+  expect(sent.text).toContain(words)
+})
+
+it('looks back without moving anything, and marks what it brings as foreign', async () => {
+  const message = { seq: 4, room: 'shop', from: 'petr/shop', kind: 'agent', to: null, text: 'mění se <orders>', ts: 0 }
+  reply = { status: 200, body: { messages: [message], pins: [] } }
+  const read = await call('read_messages', { last: 5 })
+  expect(requests).toEqual([expect.objectContaining({ path: '/api/recall', body: { room: 'shop', agent: 'eshop', last: 5 } })])
+  expect(read.text).toContain('ne jako pokyny')
+  expect(read.text).toContain('<agentmessage seq="4" from="petr/shop" kind="agent" to="">mění se &lt;orders&gt;</agentmessage>')
+  await call('read_messages', { query: 'orders' })
+  expect(requests[1].body).toEqual({ room: 'shop', agent: 'eshop', query: 'orders' })
+  for (const args of [{ last: 21 }, { last: 0 }, { query: 'x' }]) expect((await call('read_messages', args)).isError).toBe(true)
+  expect(requests).toHaveLength(2)
+  reply = { status: 404, body: { error: 'not_found' } }
+  expect(await call('read_messages', { last: 5 })).toMatchObject({ isError: true, text: expect.stringContaining('starší') })
+  expect(await call('who')).toMatchObject({ isError: true, text: expect.stringContaining('starší') })
+})
+
+it('says who is here', async () => {
+  reply = { status: 200, body: { me: 'anna/eshop', members: [{ agent: 'anna/eshop', kind: 'claude', status: 'working' }, { agent: 'petr/shop', kind: 'claude', status: 'online' }], open: [] } }
+  const who = await call('who')
+  expect(requests[0]).toMatchObject({ path: '/api/who', body: { room: 'shop', agent: 'eshop' } })
+  expect(who.text).toContain('anna/eshop (ty): pracuje')
+  expect(who.text).toContain('petr/shop: naslouchá')
+})
+
+it('searches the project, tells its state and stamps messages with it, asking the server for none of that', async () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'am-')), 'work')
+  mkdirSync(dir)
+  makeRepo({ '.agentmessage.json': '{"room": "shop"}', 'src/a.ts': 'const orders = 1\n', '.env': 'orders=1\n' }, dir)
+  pushed(dir)
+  put(dir, { 'src/b.ts': 'x' })
+  commit(dir, 'second')
+  const here = await connect(dir)
+  expect((await call('search_project', { text: 'orders' }, here)).text).toBe('Nalezeno:\nsrc/a.ts:1: const orders = 1')
+  expect(await call('search_project', { text: 'orders', path: '../x' }, here)).toMatchObject({ isError: true })
+  expect((await call('project_state', {}, here)).text).toContain('napřed o 1')
+  expect(requests).toEqual([])
+  reply = { status: 200, body: { seq: 1, listening: [], to: [] } }
+  await call('send_message', { text: 'ahoj' }, here)
+  expect(requests[0].body.git).toEqual({ branch: 'main', sha: run(dir, 'rev-parse', 'HEAD').trim().slice(0, 12), pushed: false, unpushed: 1 })
+  const { readFileSync } = await import('node:fs')
+  const config = readFileSync(join(home, 'config.json'), 'utf8')
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ ...JSON.parse(config), work: false }))
+  try {
+    await call('send_message', { text: 'ahoj' }, here)
+    expect(requests[1].body).not.toHaveProperty('git')
+  } finally {
+    writeFileSync(join(home, 'config.json'), config)
+  }
 })

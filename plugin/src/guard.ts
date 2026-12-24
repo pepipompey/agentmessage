@@ -2,6 +2,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { decide, TOOL_PREFIX, type Decision, type HookInput } from './decide'
 import { EMPTY_ANSWERS, say } from './i18n'
+import { overlap } from './overlap'
 import { removeState, stateFile, writeState } from './state'
 
 const answer = (decision: Decision | null) => {
@@ -36,7 +37,10 @@ try {
     if (input.tool_name === `${TOOL_PREFIX}read_messages` && !canRemember(session)) {
       answer({ permissionDecision: 'ask', permissionDecisionReason: say('cannotRemember') })
     } else {
-      answer(decide(input, isGuarded(session), process.env.CLAUDE_PROJECT_DIR ?? input.cwd))
+      const project = process.env.CLAUDE_PROJECT_DIR ?? input.cwd
+      // A courtesy. Whatever goes wrong with it must not get in the way of what follows.
+      const clash = await overlap(input, project ?? process.cwd()).catch(() => null)
+      answer(clash ? { permissionDecision: 'deny', permissionDecisionReason: clash } : decide(input, isGuarded(session), project))
     }
   } else if (input.hook_event_name === 'PostToolUse' && input.tool_name === `${TOOL_PREFIX}read_messages`) {
     const response = JSON.stringify(input.tool_response ?? '')

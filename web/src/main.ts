@@ -1,386 +1,273 @@
-import { slug } from '../../shared/name'
-import { CLOSE_AUTH, type ClientFrame, type History, type Member, type Message, type Older, type RoomSummary, type ServerFrame } from '../../shared/protocol'
-import { dateFormat, language, setLanguage, t } from './i18n'
-import { matches } from './model'
-import { element, renderMembers, renderRooms, renderThread, showNotice } from './render'
-import { typingAfter } from './typing'
+import type { Message, PostResult, RoomSummary, SearchResult, ServerFrame, WorkFile } from '../../shared/protocol'
+import { act, messageActions, waitingActions } from './actions'
+import { api, forgetToken, onRefused, setToken, token } from './api'
+import { createCard } from './card'
+import { createComposer } from './composer'
+import { createConversation } from './conversation'
+import { clearDrafts } from './drafts'
+import { language, setLanguage, t } from './i18n'
+import { messageMenu } from './menu'
+import { createNewRoom } from './newroom'
+import { createOutbox } from './outbox'
+import { createPopover } from './popover'
+import { createQuiet } from './quiet'
+import { createSidebar } from './sidebar'
+import { createSocket } from './socket'
+import { createTrash } from './trash'
+import { createUpdater } from './update'
 
-const TOKEN_KEY = 'agentmessage.token'
-const SEEN_KEY = 'agentmessage.seen'
-const PING_MS = 30_000
-const PONG_WAIT_MS = 10_000
-const TYPING_LIMIT_MS = 180_000
+const SEND_LIMIT_MS = 20_000
+// Waiting gets longer and quiet ends without the server saying so.
+const REDRAW_MS = 30_000
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const app = $('app'), login = $<HTMLFormElement>('login'), thread = $('thread'), roomList = $('rooms')
-const text = $<HTMLTextAreaElement>('text'), sendError = $('send-error'), search = $<HTMLInputElement>('search')
-const confirmBar = $('confirm'), newForm = $<HTMLFormElement>('new'), newName = $<HTMLInputElement>('new-name')
+const app = $('app'), login = $<HTMLFormElement>('login'), thread = $('thread')
 
 let me = ''
 let rooms: RoomSummary[] = []
-let current = decodeURIComponent(location.hash.slice(1))
-let open: History | null = null
-let arrived: Message[] = [] // messages that came in while the history was still loading
-let loadingOlder = false
-let typing = new Set<string>()
-const typingEnds = new Map<string, ReturnType<typeof setTimeout>>()
-let socket: WebSocket | null = null
-let retry = 1000
+type Aim = { room: string; seq: number; reply: boolean }
+let aim: Aim | null = null // a message to go to once its conversation is loaded
 
-const token = () => localStorage.getItem(TOKEN_KEY) ?? ''
-const seen = (): Record<string, number> => JSON.parse(localStorage.getItem(SEEN_KEY) ?? '{}')
-const markSeen = (room: string, seq: number) => localStorage.setItem(SEEN_KEY, JSON.stringify({ ...seen(), [room]: seq }))
+const roomInAddress = () => decodeURIComponent(location.hash.slice(1))
+const complain = (text: string) => { $('send-error').textContent = text }
+const note = (text: string) => { $('status').textContent = text }
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(path, {
-    method: body ? 'POST' : 'GET',
-    headers: { authorization: `Bearer ${token()}` },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  if (response.status === 401) showLogin(t('tokenInvalid'))
-  if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status })
-  return (response.status === 204 ? undefined : await response.json()) as T
-}
+const conversation = createConversation({
+  me: () => me,
+  waiting: room => outbox.list(room),
+  loaded(messages) {
+    for (const message of messages) settle(message, outbox.claimLoaded(message))
+  },
+  drawn: () => composer.refresh(),
+  read: () => sidebar.draw(),
+  complain,
+})
+const outbox = createOutbox({
+  me: () => me,
+  newest: () => Math.max(0, ...rooms.map(r => r.lastSeq)),
+  post: body => api<PostResult>('/api/messages', body, SEND_LIMIT_MS),
+  changed: room => { if (room === conversation.room) conversation.render() },
+  delivered({ id, room, text, to, replyTo }, seq) {
+    const message: Message = { seq, room, from: me, kind: 'human', to: to ?? null, text, ts: Date.now(), ...(replyTo && { replyTo }) }
+    settle(message, id)
+    receive(message)
+  },
+})
+const composer = createComposer($<HTMLFormElement>('composer'), {
+  send(draft) {
+    conversation.writing()
+    outbox.send({ room: conversation.room, ...draft })
+  },
+  complain,
+  quote: seq => conversation.open?.messages.find(m => m.seq === seq),
+  jump: seq => void conversation.jump(seq),
+})
+const menu = messageMenu(thread, key => {
+  const waiting = outbox.list(conversation.room).find(w => key === `row:w-${w.id}`)
+  if (waiting) return waitingActions(waiting, complain, outbox.retry, outbox.discard)
+  const { open } = conversation
+  const message = open?.messages.find(m => key === `row:${m.seq}`)
+  return open && message && messageActions(message, open, me, complain, composer.reply)
+})
+const socket = createSocket({
+  received: apply,
+  lost: () => note(t('connectionLost')),
+  refused: () => showLogin(t('tokenInvalid')),
+})
+const popover = createPopover()
+const card = createCard(popover, {
+  me: () => me,
+  member: agent => conversation.open?.members.find(m => m.agent === agent),
+  work: async () => (await api<{ files: WorkFile[] }>(`/api/work?room=${encodeURIComponent(conversation.room)}`)).files,
+  write: composer.writeTo,
+})
+const quiet = createQuiet($('quiet'), popover, until => api('/api/quiet', { until }), note)
+const trash = createTrash({ me: () => me, room: () => conversation.room, gone: forget, open: goTo, complain, note })
+const sidebar = createSidebar({
+  me: () => me,
+  rooms: () => rooms,
+  current: () => conversation.room,
+  ask: q => api<SearchResult>('/api/search', { q }),
+  goTo,
+})
+const newRoom = createNewRoom(room => {
+  if (room === conversation.room) return composer.focus()
+  // The message field is shown only once the page has turned to the conversation, which the listener below does first.
+  window.addEventListener('hashchange', composer.focus, { once: true })
+  location.hash = encodeURIComponent(room)
+})
+const updater = createUpdater(() => composer.writing || outbox.sending || newRoom.shown)
 
 function showLogin(error = '') {
-  localStorage.removeItem(TOKEN_KEY)
-  const old = socket
-  socket = null
-  old?.close()
+  forgetToken()
+  socket.stop()
+  menu.close()
+  popover.close()
+  // Whoever signs in next starts with a page that knows nothing.
+  rooms = []
+  aim = null
+  trash.clear()
+  quiet.set(null)
+  $('quiet').hidden = true
+  sidebar.clear()
   app.hidden = true
   login.hidden = false
   $('login-error').textContent = error
 }
+onRefused(() => showLogin(t('tokenInvalid')))
 
-const shortTime = (ts: number) => dateFormat(new Date(ts).toDateString() === new Date().toDateString() ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'numeric' }).format(ts)
-const calm = matchMedia('(prefers-reduced-motion: reduce)')
-
-/** Three or more agents make a group; a pair is shown by the other one. */
-function facesOf(members: Member[]): Member[] {
-  if (members.length >= 3) return members.slice(0, 3)
-  const other = members.find(m => m.agent.split('/')[0] !== me) ?? members[0]
-  return other ? [other] : []
+async function openRoom() {
+  $('confirm').hidden = true
+  complain('')
+  await conversation.show(roomInAddress())
+  if (!aim || !conversation.open || aim.room !== conversation.room) return
+  land(aim)
 }
 
-function listRooms() {
-  const read = seen()
-  rooms.sort((a, b) => b.lastSeq - a.lastSeq)
-  const found = rooms.filter(r => matches(search.value, r.room, r.lastText))
-  renderRooms(roomList, found.map(r => ({
-    room: r.room,
-    preview: r.paused ? t('waitingForYou') : r.lastText,
-    time: shortTime(r.lastTs),
-    current: r.room === current,
-    unread: r.room !== current && r.lastSeq > (read[r.room] ?? 0),
-    faces: facesOf(r.members),
-  })), rooms.length ? t('noMatch') : undefined)
+function land({ seq, reply }: Aim) {
+  aim = null
+  if (reply) composer.reply(seq)
+  void conversation.jump(seq)
 }
 
-function renderConversation() {
-  app.classList.toggle('in-conversation', !!current)
-  $('room-name').textContent = current || 'agentmessage'
-  $<HTMLFormElement>('composer').hidden = !current
-  // A conversation just named does not exist until its first message.
-  $('delete').hidden = !open?.messages.length
-  if (!current || !open) {
-    showNotice(thread, t(current ? 'loading' : 'pick'))
-    $('members').replaceChildren()
-    $('paused').hidden = true
-    return
-  }
-  renderMembers($('members'), open.members)
-  $('paused').hidden = !open.paused
-  // Wide enough to still count as "at the bottom" while the previous scroll is on its way there.
-  const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 160
-  const behavior = thread.dataset.live && !calm.matches ? 'smooth' : 'auto'
-  renderThread(thread, open, me, [...typing])
-  if (atBottom) thread.scrollTo({ top: thread.scrollHeight, behavior })
-  const last = open.messages.at(-1)
-  if (last) markSeen(current, last.seq)
-}
-
-const merge = (messages: Message[], more: Message[]) =>
-  [...new Map([...messages, ...more].map(m => [m.seq, m])).values()].sort((a, b) => a.seq - b.seq)
-
-async function loadRoom() {
-  const room = current
-  open = null
-  arrived = []
-  confirmBar.hidden = true
-  setTyping(new Set())
-  renderConversation()
-  if (!room) return
-  const history = await api<History>(`/api/messages?room=${encodeURIComponent(room)}`)
-  if (room !== current) return
-  open = { ...history, reactions: history.reactions ?? [], messages: merge(history.messages, arrived) }
-  thread.scrollTop = 0
-  renderConversation()
-  thread.scrollTop = thread.scrollHeight
-  listRooms()
-}
-
-/** Scrolling to the top brings in the page before the first message, without moving what is being read. */
-async function loadOlder() {
-  const first = open?.messages[0]
-  const room = current
-  if (!open?.more || !first || loadingOlder) return
-  loadingOlder = true
-  try {
-    const page = await api<Older>(`/api/messages?room=${encodeURIComponent(room)}&before=${first.seq}`)
-    if (room !== current || !open) return
-    const below = thread.scrollHeight - thread.scrollTop
-    open = { ...open, messages: merge(page.messages, open.messages), reactions: [...(page.reactions ?? []), ...open.reactions], more: page.more }
-    renderConversation()
-    thread.scrollTop = thread.scrollHeight - below
-  } catch {
-    // The next scroll tries again.
-  } finally {
-    loadingOlder = false
-  }
+/** Opens a conversation, at one of its messages if `seq` is given, and ready to answer it if `reply` is set. */
+function goTo(room: string, seq?: number, reply = false) {
+  aim = seq ? { room, seq, reply } : null
+  if (room !== conversation.room) location.hash = encodeURIComponent(room)
+  else if (aim && conversation.open) land(aim)
 }
 
 /** A conversation that is gone: from the list, and from the screen if it was the open one. */
 function forget(room: string) {
   rooms = rooms.filter(r => r.room !== room)
-  listRooms()
-  if (room === current) {
-    open = null
-    location.hash = ''
-  }
+  sidebar.draw()
+  if (room === conversation.room) location.hash = ''
+}
+
+async function loadRooms() {
+  rooms = await api<RoomSummary[]>('/api/rooms')
+  sidebar.draw()
 }
 
 async function refresh() {
-  rooms = await api<RoomSummary[]>('/api/rooms')
-  listRooms()
-  await loadRoom()
+  await loadRooms()
+  await (conversation.open ? conversation.catchUp() : openRoom())
 }
 
-/** Dots also go away on their own, in case the session ended in a way nobody reported. */
-function setTyping(next: Set<string>) {
-  for (const [agent, timer] of typingEnds) if (!next.has(agent)) { clearTimeout(timer); typingEnds.delete(agent) }
-  for (const agent of next) {
-    if (typingEnds.has(agent)) continue
-    typingEnds.set(agent, setTimeout(() => {
-      typing.delete(agent)
-      typingEnds.delete(agent)
-      renderConversation()
-    }, TYPING_LIMIT_MS))
-  }
-  typing = next
+/** What can be restored. A server that knows about that also knows about quiet. */
+async function loadTrash() {
+  await trash.load()
+  $('quiet').hidden = !trash.known
+}
+const loadFailed = () => note(t('loadFailed'))
+
+/** The bubble of my message on its way, if it has one, becomes that of the stored one. */
+function settle({ room, seq }: Message, id: string | undefined) {
+  if (id && room === conversation.room) conversation.settle(id, seq)
+}
+
+/** A message the server has: one it announced, or mine that it has just taken. */
+function receive(message: Message) {
+  const here = message.room === conversation.room
+  const summary = rooms.find(r => r.room === message.room)
+  const latest = { lastSeq: message.seq, lastTs: message.ts, lastText: message.text }
+  // The open conversation may know its agents already, from before anybody wrote.
+  if (!summary) rooms.push({ room: message.room, paused: false, members: here && conversation.open ? conversation.open.members : [], ...latest })
+  else if (message.seq >= summary.lastSeq) Object.assign(summary, latest)
+  if (here) conversation.add(message)
+  sidebar.draw()
 }
 
 function apply(frame: ServerFrame) {
-  // Worked out before the frame changes the conversation: it needs to know what had been read until now.
-  if (open && (frame.type === 'message' ? frame.message.room : frame.type === 'ready' ? '' : frame.room) === current) {
-    setTyping(typingAfter(typing, frame, open))
-  }
   if (frame.type === 'ready') {
     me = frame.person
-    retry = 1000
-    $('status').textContent = ''
-    refresh().catch(() => { $('status').textContent = t('loadFailed') })
-  } else if (frame.type === 'message') {
-    const { message } = frame
-    const summary = rooms.find(r => r.room === message.room)
-    const latest = { lastSeq: message.seq, lastTs: message.ts, lastText: message.text }
-    if (summary) Object.assign(summary, latest)
-    // The open conversation may know its agents already, from before anybody wrote.
-    else rooms.push({ room: message.room, paused: false, members: message.room === current && open ? open.members : [], ...latest })
-    if (message.room === current) {
-      if (open) open.messages = merge(open.messages, [message])
-      else arrived.push(message)
-      renderConversation()
-    }
-    listRooms()
-  } else if (frame.type === 'members') {
-    const summary = rooms.find(r => r.room === frame.room)
-    if (summary) summary.members = frame.members
-    if (frame.room === current && open) { open.members = frame.members; renderConversation() }
-    listRooms()
-  } else if (frame.type === 'deleted') {
-    forget(frame.room)
-  } else if (frame.type === 'reaction') {
-    if (frame.room === current && open) {
-      // One reaction for each sender on each message: the new one replaces the old, `null` takes it back.
-      open.reactions = open.reactions.filter(r => !(r.seq === frame.seq && r.from === frame.from))
-      if (frame.emoji) open.reactions.push({ id: 0, room: frame.room, seq: frame.seq, from: frame.from, emoji: frame.emoji, ts: Date.now() })
-      renderConversation()
-    }
-  } else if (frame.type === 'paused') {
-    const summary = rooms.find(r => r.room === frame.room)
-    if (summary) summary.paused = frame.paused
-    if (frame.room === current && open) { open.paused = frame.paused; renderConversation() }
-    listRooms()
-  } else if (frame.room === current && open) {
-    if (frame.type === 'presence') open.listening = frame.listening
-    else open.cursors = [...open.cursors.filter(c => c.agent !== frame.cursor.agent), frame.cursor]
-    renderConversation()
+    note('')
+    quiet.set(frame.quiet)
+    sidebar.connected()
+    refresh().catch(loadFailed)
+    void loadTrash()
+    void updater.check()
+    return
   }
-}
-
-function connect() {
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`)
-  socket = ws
-  let pong: ReturnType<typeof setTimeout> | undefined
-  let ended = false
-  const end = (code?: number) => {
-    if (ended) return
-    ended = true
-    clearInterval(ping)
-    clearTimeout(pong)
-    ws.close()
-    if (socket !== ws) return
-    if (code === CLOSE_AUTH) return showLogin(t('tokenInvalid'))
-    $('status').textContent = t('connectionLost')
-    setTimeout(() => { if (socket === ws) connect() }, retry)
-    retry = Math.min(retry * 2, 30_000)
+  // The only one that is not about a conversation.
+  if (frame.type === 'quiet') {
+    if (frame.person === me) quiet.set(frame.until)
+    return
   }
-  // A sleeping laptop leaves a socket that looks open and delivers nothing.
-  const ping = setInterval(() => {
-    if (ws.readyState !== WebSocket.OPEN) return
-    ws.send('ping')
-    pong ??= setTimeout(() => end(), PONG_WAIT_MS)
-  }, PING_MS)
-  ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'hello', token: token(), role: 'web' } satisfies ClientFrame)))
-  ws.addEventListener('message', event => {
-    if (ended) return
-    if (event.data === 'pong') { clearTimeout(pong); pong = undefined; return }
-    apply(JSON.parse(event.data))
-  })
-  ws.addEventListener('close', event => end(event.code))
+  const room = frame.type === 'message' ? frame.message.room : frame.room
+  if (room === conversation.room) {
+    conversation.apply(frame)
+    card.update()
+  }
+  if (frame.type === 'message') {
+    settle(frame.message, outbox.claim(frame.message, frame.id))
+    return receive(frame.message)
+  }
+  if (frame.type === 'deleted') {
+    void trash.load()
+    return forget(room)
+  }
+  if (frame.type === 'restored') {
+    void trash.load()
+    // Loaded anew: what came back may belong between the messages already shown.
+    Promise.all([loadRooms(), room === conversation.room && openRoom()]).catch(loadFailed)
+    return
+  }
+  const summary = rooms.find(r => r.room === room)
+  if (!summary) return
+  if (frame.type === 'members') summary.members = frame.members
+  else if (frame.type === 'paused') summary.paused = frame.paused
+  else if (frame.type === 'questions') summary.open = frame.open
+  else return
+  sidebar.draw()
 }
 
 function start() {
   if (!token()) return showLogin()
   login.hidden = true
   app.hidden = false
-  renderConversation()
-  connect()
+  // Loaded once the server says who this is: what is mine is drawn differently.
+  conversation.turnTo(roomInAddress())
+  socket.connect()
 }
 
 login.addEventListener('submit', event => {
   event.preventDefault()
   const input = $<HTMLInputElement>('token')
-  localStorage.setItem(TOKEN_KEY, input.value.trim())
+  setToken(input.value.trim())
   input.value = ''
   start()
 })
-
-$('composer').addEventListener('submit', async event => {
-  event.preventDefault()
-  const room = current, message = text.value.trim()
-  if (!room || !message) return
-  sendError.textContent = ''
-  text.value = ''
-  text.style.height = ''
-  $('composer').classList.remove('has-text')
-  try {
-    await api('/api/messages', { room, text: message })
-  } catch (error) {
-    text.value = message
-    $('composer').classList.add('has-text')
-    const { status } = error as { status?: number }
-    sendError.textContent = t(status === 413 ? 'tooLong' : status === 429 ? 'tooMany' : 'sendFailed')
-  }
+thread.addEventListener('click', event => {
+  const id = (event.target as HTMLElement).closest('button')?.dataset.retry
+  if (id) outbox.retry(id)
+})
+$('members').addEventListener('click', event => {
+  const button = (event.target as HTMLElement).closest('button')
+  if (button?.dataset.agent) card.toggle(button, button.dataset.agent)
+})
+$('pins').addEventListener('click', event => {
+  const { pin, room } = conversation
+  if (pin && (event.target as HTMLElement).closest('.unpin')) void act(complain, '/api/pin', { room, seq: pin.seq, remove: true })
 })
 
-text.addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-    event.preventDefault()
-    $<HTMLFormElement>('composer').requestSubmit()
-  }
+$('resume').addEventListener('click', () => api('/api/continue', { room: conversation.room }))
+$('logout').addEventListener('click', () => {
+  // Whoever signs in here next has no business with what this person was writing.
+  clearDrafts()
+  outbox.clear()
+  composer.open(roomInAddress())
+  showLogin()
 })
-text.addEventListener('input', () => {
-  text.style.height = ''
-  text.style.height = `${text.scrollHeight}px`
-  $('composer').classList.toggle('has-text', !!text.value.trim())
-})
-// Once a movement is over its class goes, so that nothing can play it a second time.
-thread.addEventListener('animationend', event => {
-  const target = event.target as HTMLElement
-  target.closest('.enter, .changed')?.classList.remove('enter', 'changed')
-  target.closest('.pop')?.classList.remove('pop')
-})
-
-search.addEventListener('input', listRooms)
-
-function compose(show: boolean) {
-  newForm.hidden = !show
-  $('compose').setAttribute('aria-expanded', String(show))
-  $('new-error').textContent = ''
-  newName.value = ''
-  if (show) newName.focus()
-}
-$('compose').addEventListener('click', () => compose(!!newForm.hidden))
-newForm.addEventListener('keydown', event => {
-  if (event.key !== 'Escape') return
-  compose(false)
-  $('compose').focus()
-})
-/** Opens the conversation under the name the server and the plugins would give it; it comes to be with its first message. */
-newForm.addEventListener('submit', event => {
-  event.preventDefault()
-  const room = slug(newName.value)
-  if (!room) {
-    $('new-error').textContent = t('newBad')
-    return
-  }
-  compose(false)
-  if (room === current) return text.focus()
-  // The message field is shown only once the page has turned to the conversation, which the listener below does first.
-  // It may still be sliding in from the side, and must not be scrolled to.
-  window.addEventListener('hashchange', () => text.focus({ preventScroll: true }), { once: true })
-  location.hash = encodeURIComponent(room)
-})
-/** A double click on a bubble offers the six reactions Messages has; the one already chosen takes it back. */
-const TAPBACKS = ['❤️', '👍', '👎', '😂', '‼️', '❓']
-let picker: HTMLElement | null = null
-const closePicker = () => { picker?.remove(); picker = null }
-thread.addEventListener('dblclick', event => {
-  const row = (event.target as HTMLElement).closest<HTMLElement>('.row:not(.typing)')
-  const seq = Number(row?.dataset.key?.split(':')[1])
-  if (!row || !open || !event.target || !(event.target as HTMLElement).closest('.bubble') || !Number.isSafeInteger(seq)) return
-  closePicker()
-  getSelection()?.removeAllRanges()
-  const room = current
-  const mine = open.reactions.find(r => r.seq === seq && r.from === me)?.emoji
-  const bar = element('div', 'tapback-picker')
-  bar.setAttribute('role', 'group')
-  bar.append(...TAPBACKS.map(emoji => {
-    const button = element('button', emoji === mine ? 'pick chosen' : 'pick', emoji)
-    button.type = 'button'
-    button.addEventListener('click', () => {
-      closePicker()
-      api('/api/react', emoji === mine ? { room, seq, remove: true } : { room, seq, emoji }).catch(() => {})
-    })
-    return button
-  }))
-  row.append(bar)
-  picker = bar
-})
-document.addEventListener('click', event => { if (picker && !picker.contains(event.target as Node)) closePicker() })
-document.addEventListener('keydown', event => { if (event.key === 'Escape') closePicker() })
-thread.addEventListener('scroll', () => { if (thread.scrollTop < 160) void loadOlder() })
-$('delete').addEventListener('click', () => { confirmBar.hidden = !confirmBar.hidden })
-$('confirm-no').addEventListener('click', () => { confirmBar.hidden = true })
-$('confirm-yes').addEventListener('click', async () => {
-  const room = current
-  confirmBar.hidden = true
-  try {
-    await api('/api/delete', { room })
-    forget(room)
-  } catch {
-    sendError.textContent = t('deleteFailed')
-  }
-})
-$('resume').addEventListener('click', () => api('/api/continue', { room: current }))
-$('logout').addEventListener('click', () => showLogin())
 $('back').addEventListener('click', () => { location.hash = '' })
 window.addEventListener('hashchange', () => {
-  current = decodeURIComponent(location.hash.slice(1))
+  menu.close()
+  popover.close()
+  if (aim?.room !== roomInAddress()) aim = null
+  composer.open(roomInAddress())
   if (app.hidden) return
-  listRooms()
-  loadRoom()
+  void openRoom().catch(() => complain(t('loadFailed')))
+  sidebar.draw()
 })
 $('language').addEventListener('click', () => {
   setLanguage(language() === 'cs' ? 'en' : 'cs', true)
@@ -390,5 +277,14 @@ $('language').addEventListener('click', () => {
 $('language').textContent = language() === 'cs' ? 'EN' : 'CS'
 // Marks the page with its language and fills in the texts that index.html leaves empty.
 setLanguage(language())
+composer.open(roomInAddress())
+setInterval(() => {
+  if (app.hidden) return
+  sidebar.draw()
+  quiet.draw()
+  trash.draw()
+  conversation.renderMembers()
+  card.update()
+}, REDRAW_MS)
 
 start()

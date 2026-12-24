@@ -3,7 +3,8 @@ import { expect, it, vi } from 'vitest'
 import type { History, Member, Message, Reaction } from '../../shared/protocol'
 import css from '../src/styles.css?inline'
 import { setLanguage } from '../src/i18n'
-import { renderMembers, renderRooms, renderThread, showNotice, stamp } from '../src/render'
+import { renderMembers, renderPins, renderRooms } from '../src/render'
+import { renderThread, showNotice, stamp } from '../src/thread'
 
 setLanguage('cs')
 
@@ -99,6 +100,15 @@ it('shows a conversation without animating it, but animates the first message of
   expect(el.textContent).toBe('Načítám…')
   renderThread(el, history([m({ seq: 1 }), m({ seq: 2 })]), 'anna')
   expect(entering(el)).toEqual([false, false])
+})
+
+it('shows a moon beside an agent whose owner wants quiet, while it lasts', () => {
+  const el = document.createElement('ul')
+  const moon = () => el.querySelector('.moon')?.getAttribute('aria-label')
+  renderMembers(el, [{ ...member('petr/x'), quiet: new Date(2100, 0, 1, 8).getTime() }])
+  expect(moon()).toBe('Nerušit do 1. 1. 08:00')
+  renderMembers(el, [{ ...member('petr/x'), quiet: Date.now() - 1 }])
+  expect(moon()).toBeUndefined()
 })
 
 const room = (name: string, more = {}) => ({ room: name, preview: 'ahoj', time: '10:00', current: false, unread: false, faces: [], ...more })
@@ -310,4 +320,31 @@ it('changes the reactions of a bubble in place, and lets only a new one pop up',
   expect([tapbacks(el)[0].textContent, tapbacks(el)[0].classList.contains('pop')]).toEqual(['❤️', false])
   renderThread(el, { ...history([m()]), reactions: [] }, 'anna')
   expect([tapbacks(el), row.classList.contains('tapped')]).toEqual([[], false])
+})
+
+it('makes everyone in the conversation somebody to write to, and keeps the cursor on them when they change', () => {
+  const el = document.createElement('ul')
+  document.body.append(el)
+  renderMembers(el, [member('petr/x')])
+  const button = el.querySelector('button')!
+  expect([button.type, button.dataset.agent, button.title]).toEqual(['button', 'petr/x', 'Podrobnosti: petr/x'])
+  button.focus()
+  renderMembers(el, [member('petr/x', 'claude', 'working')])
+  expect([document.activeElement, button.querySelector('.state')!.textContent]).toEqual([button, 'pracuje'])
+  el.remove()
+})
+
+it('shows one pinned message under the header, and which of how many it is', () => {
+  const bar = document.createElement('div')
+  const pin = (seq: number, text: string) => ({ seq, room: 'r', from: 'petr/x', text, ts: 0, by: 'anna', at: seq })
+  renderPins(bar, [], 0)
+  expect(bar.hidden).toBe(true)
+  renderPins(bar, [pin(1, 'Domluva:\n<b>API</b>')], 0)
+  expect([bar.hidden, bar.querySelector('.pin span')!.textContent, bar.querySelector('small')]).toEqual([false, 'Domluva: <b>API</b>', null])
+  expect([...bar.querySelectorAll('button')].map(b => [b.type, b.getAttribute('aria-label')])).toEqual([['button', 'Připnuté zprávy: Domluva: <b>API</b>'], ['button', 'Odepnout']])
+  renderPins(bar, [pin(2, 'dvě'), pin(1, 'jedna')], 1)
+  expect([bar.querySelector('.pin span')!.textContent, bar.querySelector('small')!.textContent]).toEqual(['jedna', '2/2'])
+  const first = bar.firstChild
+  renderPins(bar, [pin(2, 'dvě'), pin(1, 'jedna')], 1)
+  expect(bar.firstChild).toBe(first)
 })

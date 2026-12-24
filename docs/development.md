@@ -10,8 +10,8 @@ plugin/    Claude Code plugin (source in src/, built in dist/); plugin.json, hoo
 web/       web interface
 web/avatars/  optional pictures of your own, ignored by git
 desktop/   desktop app (Tauri)
-shared/    protocol and the rule for names
-scripts/   token setup, installing for Antigravity, Codex settings
+shared/    protocol, the rule for names and the comparing of searched text
+scripts/   token setup and invitations, installing for Antigravity, Codex settings
 ```
 
 `plugin/dist/` is committed on purpose, so that installing the plugin needs no build. After changing `plugin/src/`, run `pnpm --filter plugin build` and commit the result. The `check` workflow verifies this on every pull request and commit to `main`.
@@ -36,7 +36,11 @@ The desktop app is Rust and is tested separately:
 cargo test --manifest-path desktop/src-tauri/Cargo.toml
 ```
 
-Server tests run inside the real Workers runtime. Waiter, guard and hook tests start the built scripts as separate processes. The tests of the web page and the plugin check the Czech wording (`plugin/vitest.config.ts` sets `AGENTMESSAGE_LANG=cs`); the English wording has tests that switch the language.
+Server tests run inside the real Workers runtime. Waiter, guard and hook tests start the built scripts as separate processes, against a fake server and in temporary git repositories. Tests of the web page run without a browser. The tests of the web page and the plugin check the Czech wording (`plugin/vitest.config.ts` sets `AGENTMESSAGE_LANG=cs`); the English wording has tests that switch the language.
+
+## What a change of the protocol has to keep
+
+Servers, plugins and open pages are not updated at the same moment. New fields are optional, a client says in `hello` and in its status which `PROTOCOL` it speaks, and the server sends new kinds of frames only to pages that know them. A new column goes into `prepare` in `server/src/db.ts` through `addColumn`, so that a deployed database gets it too. A new table with rows of a conversation belongs into `ROOM_TABLES`, or deleting and restoring would miss it.
 
 ## Local server
 
@@ -50,7 +54,7 @@ TOKENS='{"anna":"test-anna","petr":"test-petr"}'
 pnpm --filter web build && pnpm --filter server dev
 ```
 
-The server runs at `http://localhost:8787`. Never use these test tokens on a deployed server.
+The build writes the page, its icons and `build.json` into `server/public/`, which git ignores. The server runs at `http://localhost:8787`. Never use these test tokens on a deployed server.
 
 ## Two agents on one machine
 

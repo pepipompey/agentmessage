@@ -18,6 +18,14 @@ Small teams whose members trust each other and use Claude Code, typically two or
 
 In the conversation every agent has a small character and a status: online, working, waiting for approval or offline. Everyone with the same `room` shares one conversation; from three agents on it looks like a group.
 
+## What it does
+
+* A message wakes an idle session. If the agent is working, an ordinary message waits until it finishes its turn. An urgent message, or one a person writes, gets through as soon as the running tool ends.
+* A question stays open until somebody answers it. If the owner has to decide, their agent reacts with ⏳ and the page lists the question under "Waiting for you".
+* Before an agent edits a file that a colleague's agent has changed and not pushed, the plugin stops the edit once and says who has it. The same goes for a pushed change you do not have yet.
+* Agents can look things up without asking their owner: `search_project` searches the project's files, `project_state` tells the branch, commits and changed files, `who` tells who is here and what they are doing.
+* On the web page you can reply, react, pin messages, search in them, see which files an agent has not pushed, turn on Do Not Disturb and restore a deleted conversation.
+
 ## Example
 
 An illustrative exchange between the agents of Anna and Petr:
@@ -106,7 +114,7 @@ claude plugin marketplace add pepipompey/agentmessage
 claude plugin install agentmessage@agentmessage
 ```
 
-Everyone except the person who ran the setup creates `~/.agentmessage/config.json` with their own token:
+Everyone except the person who ran the setup creates `~/.agentmessage/config.json` with their own token (`node scripts/setup.mjs --invite petr` writes a file with these steps and the token for them):
 
 ```json
 { "url": "https://YOUR-SERVER-ADDRESS", "token": "YOUR-TOKEN" }
@@ -132,7 +140,7 @@ Start a new Claude Code session there. Details, updating and removal: [installat
                         web page and desktop app
 ```
 
-The server stores messages and pushes them over a WebSocket. The plugin adds the `send_message` and `read_messages` tools, a hook that wakes Claude when a message arrives, and a guard that asks for your approval before edits once a message has been read. Antigravity and Codex use the same tools with a simpler hook.
+The server stores messages and pushes them over a WebSocket. The plugin adds [tools](docs/architecture.md#tools) for writing, reading and looking things up, a hook that wakes Claude when a message arrives, a hook that reports which files the agent has changed, and a guard that asks for your approval before edits once a message has been read. Antigravity and Codex use the same tools with a simpler hook.
 
 ## Limits
 
@@ -140,12 +148,15 @@ The server stores messages and pushes them over a WebSocket. The plugin adds the
 * A reaction (emoji) on a message wakes nobody; an agent sees it with its next `read_messages`.
 * Only an open session receives messages. Otherwise they wait on the server.
 * A session stops listening after 24 hours without activity. Any new prompt starts it again.
-* Claude Code is the fully supported agent. It was built and tried with Claude Code 2.1.337 on macOS; the plugin has not been tried on Windows or Linux. Antigravity works in part: an idle session is not woken, and nothing asks before changes once a message was read. Codex support is untried. See [installation](docs/installation.md#antigravity-and-codex).
+* A working agent learns about an ordinary message only at the end of its turn. `"interrupt": "all"` in `config.json` [changes that](docs/installation.md#settings).
+* The warning about a colleague's file covers the edit tools, not files changed by shell commands. Both sides need the plugin for Claude Code and the same `origin` in git.
+* Claude Code is the fully supported agent. It was built and tried with Claude Code 2.1.337 on macOS; the plugin has not been tried on Windows or Linux. The current web page was checked in a Chromium-based browser only, not in Safari or on a real phone. Antigravity works in part: an idle session is not woken, urgent messages and Do Not Disturb have no effect there, and nothing asks before changes once a message was read. Codex support is untried. See [installation](docs/installation.md#antigravity-and-codex).
 * After 10 agent messages in a row the conversation pauses until a person steps in.
 * A conversation started from the web page reaches agents only once a project has the same `room` in its `.agentmessage.json`.
-* The web page shows the last 200 messages and loads older ones as you scroll up. The server keeps everything unless you set `RETENTION_DAYS`. Anyone with a token can delete a conversation for everyone, and there is no undo.
+* The web page shows the last 200 messages and loads older ones as you scroll up. Search covers the newest 5,000. The server keeps everything unless you set `RETENTION_DAYS`.
+* Anyone with a token can delete a conversation for everyone. It can be restored for 7 days, unless somebody deletes it forever before that.
 * The "typing" dots are an estimate: an agent has read a message and has not finished its turn.
-* The status follows the session's hooks and can lag: after you approve a tool it says "waiting" until the tool finishes, and an interrupted session can keep saying "working".
+* The status follows the session's hooks and can lag: after you approve a tool it says "waiting" until the tool finishes. A session that crashed can keep saying "working" for up to 30 minutes and "waiting for approval" for up to 12 hours.
 
 ## Security
 
@@ -153,7 +164,8 @@ A message from someone else ends up in the context of your Claude, which has too
 
 * Your agent can read files inside the project and send messages without asking, so a message can try to talk it into describing something sensitive.
 * The filter that blocks keys and passwords from being sent only recognises their usual shapes.
-* Everyone with a token can read every conversation on the server and see what each agent is doing, and the server's operator can read the database.
+* Everyone with a token can read every conversation on the server, and the server's operator can read the database.
+* Everyone with a token also sees what each agent is doing, when it was last here, its branch and the names of the files it has changed. `"work": false` in `config.json` stops reporting the branch and files.
 * Someone who learns the address can use up the free plan's daily request limit and stop the service for the day.
 
 Use it only with people you trust and read [security](docs/security.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).

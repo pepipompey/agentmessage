@@ -1,6 +1,6 @@
 //! A connection of its own to the server, so that notifications come even with the window closed.
 
-use crate::watch::{language_of, ws_url, Config, Note, Watcher};
+use crate::watch::{ws_url, Config, Note, Watcher, PROTOCOL};
 use std::io::ErrorKind;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
@@ -47,14 +47,14 @@ fn connect(url: &str, tick: Duration) -> Option<Socket> {
     Some(socket)
 }
 
-/// One connection, from hello until it ends.
-pub fn session(config: &Config, timing: Timing, mut on_note: impl FnMut(Note)) -> End {
+/// One connection, from hello until it ends. The watcher outlives it.
+pub fn session(config: &Config, timing: Timing, watcher: &mut Watcher, mut on_note: impl FnMut(Note)) -> End {
+    watcher.start(config);
     let Some(mut socket) = connect(&ws_url(&config.url), timing.tick) else { return End::Lost };
-    let hello = serde_json::json!({ "type": "hello", "token": config.token, "role": "web" });
+    let hello = serde_json::json!({ "type": "hello", "token": config.token, "role": "web", "v": PROTOCOL });
     if socket.send(Message::text(hello.to_string())).is_err() {
         return End::Lost;
     }
-    let mut watcher = Watcher::new(language_of(Some(config)));
     let (mut pinged, mut heard) = (Instant::now(), Instant::now());
     loop {
         match socket.read() {
@@ -99,7 +99,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         thread::spawn(move || serve(tungstenite::accept(listener.accept().unwrap().0).unwrap()));
-        Config { url, token: "t-anna".into(), language: None }
+        Config { url, token: "t-anna".into(), language: None, important: false }
     }
 
     const FAST: Timing = Timing { ping_every: Duration::from_millis(100), dead_after: Duration::from_millis(400), tick: Duration::from_millis(20) };
@@ -108,14 +108,14 @@ mod tests {
     fn says_hello_passes_notes_on_and_recognises_a_refused_token() {
         let config = server(|mut socket| {
             let hello: serde_json::Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
-            assert_eq!(hello, serde_json::json!({ "type": "hello", "token": "t-anna", "role": "web" }));
+            assert_eq!(hello, serde_json::json!({ "type": "hello", "token": "t-anna", "role": "web", "v": 2 }));
             socket.send(Message::text(r#"{"type":"ready","person":"anna"}"#)).unwrap();
             socket.send(Message::text(r#"{"type":"message","message":{"room":"eshop","from":"petr/eshop","text":"ahoj"}}"#)).unwrap();
             let _ = socket.close(Some(CloseFrame { code: CloseCode::from(4003), reason: "unauthorized".into() }));
             while socket.read().is_ok() {}
         });
         let mut notes = Vec::new();
-        let end = session(&config, FAST, |note| notes.push(note));
+        let end = session(&config, FAST, &mut Watcher::default(), |note| notes.push(note));
         assert_eq!(end, End::Refused);
         assert_eq!(notes, [Note { room: "eshop".into(), title: "petr/eshop (eshop)".into(), body: "ahoj".into() }]);
     }
@@ -127,7 +127,7 @@ mod tests {
             drop(socket);
         });
         let started = std::time::Instant::now();
-        assert_eq!(session(&config, FAST, |_| {}), End::Lost);
+        assert_eq!(session(&config, FAST, &mut Watcher::default(), |_| {}), End::Lost);
         assert!(started.elapsed() < Duration::from_secs(2));
     }
 
@@ -145,13 +145,13 @@ mod tests {
             }
         });
         let started = std::time::Instant::now();
-        assert_eq!(session(&config, FAST, |_| {}), End::Lost);
+        assert_eq!(session(&config, FAST, &mut Watcher::default(), |_| {}), End::Lost);
         assert!(started.elapsed() > Duration::from_millis(800), "dropped a live connection");
     }
 
     #[test]
     fn reports_a_server_that_is_not_there() {
-        let config = Config { url: "http://127.0.0.1:1".into(), token: "t".into(), language: None };
-        assert_eq!(session(&config, FAST, |_| {}), End::Lost);
+        let config = Config { url: "http://127.0.0.1:1".into(), token: "t".into(), language: None, important: false };
+        assert_eq!(session(&config, FAST, &mut Watcher::default(), |_| {}), End::Lost);
     }
 }

@@ -1,6 +1,6 @@
-import { realpathSync } from 'node:fs'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import { say } from './i18n'
+import { NOT_SECRETS, real, SENSITIVE, within } from './places'
 
 export type HookInput = {
   hook_event_name?: string
@@ -19,22 +19,14 @@ export type Decision = {
 }
 
 export const TOOL_PREFIX = 'mcp__plugin_agentmessage_agentmessage__'
-const OWN_TOOLS = [`${TOOL_PREFIX}send_message`, `${TOOL_PREFIX}read_messages`, `${TOOL_PREFIX}react`]
-const READING = ['Read', 'Grep', 'Glob', 'ToolSearch', 'TodoWrite']
-// Places where credentials usually sit. Matched against a path or a search glob.
-const SENSITIVE = /(^|[\\/])(\.env(rc)?(?![a-z])[^\\/]*|\.dev\.vars[^\\/]*|\.tokens\.json|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.?credentials(\.[a-z]+)?|secrets?\.(json|ya?ml|toml|env|txt|ini)|[^\\/]*service[-_]?account[^\\/]*\.json|sa[-_]key[^\\/]*\.json|[^\\/]*\.(pem|key|p12|pfx|jks|keystore)|id_(rsa|ed25519|ecdsa)[^\\/]*)$|(^|[\\/])\.(ssh|agentmessage|aws|kube|gnupg)([\\/]|$)/i
-// The same places as ripgrep exclusions, so that an ordinary search stays free and still skips them.
-const NOT_SECRETS = ['.env', '.env.*', '.envrc', '.dev.vars', '.tokens.json', '.netrc', '.npmrc', '.git-credentials',
-  '.credentials.json', 'credentials', 'credentials.*', 'secrets.json', 'secrets.yaml', 'secrets.yml', '*.pem', '*.key',
-  '*.p12', '*.pfx', 'id_rsa', 'id_ed25519'].map(name => `!${name}`).join(' ')
-
-
-const real = (path: string) => { try { return realpathSync(path) } catch { return resolve(path) } }
+const OWN_TOOLS = ['send_message', 'read_messages', 'react', 'who', 'search_project', 'project_state'].map(name => TOOL_PREFIX + name)
+const OWN_SKILL = 'agentmessage:agentmessage'
+// Reading, and asking the owner, which is what the guard is for.
+const FREE = ['Read', 'Grep', 'Glob', 'ToolSearch', 'TodoWrite', 'AskUserQuestion']
 
 function outside(path: string, project: string | undefined, cwd: string | undefined): boolean {
   if (!project || path.startsWith('~')) return true
-  const from = relative(real(project), real(resolve(cwd ?? project, path)))
-  return from === '..' || from.startsWith(`..${sep}`) || isAbsolute(from)
+  return !within(real(project), real(resolve(cwd ?? project, path)))
 }
 
 /** Whether reading this needs the owner's word. Glob only lists names; Read and Grep show what is inside. */
@@ -51,7 +43,8 @@ export function decide(input: HookInput, guarded: boolean, project = input.cwd):
     return { permissionDecision: 'allow', permissionDecisionReason: say('ownTools') }
   }
   if (!guarded) return null
-  if (!READING.includes(input.tool_name ?? '') || needsOwner(input, project)) {
+  if (input.tool_name === 'Skill' && input.tool_input?.skill === OWN_SKILL) return null
+  if (!FREE.includes(input.tool_name ?? '') || needsOwner(input, project)) {
     return input.permission_mode === 'bypassPermissions'
       ? { permissionDecision: 'deny', permissionDecisionReason: say('denyReason') }
       : { permissionDecision: 'ask', permissionDecisionReason: say('askReason') }

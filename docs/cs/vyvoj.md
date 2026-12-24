@@ -1,5 +1,7 @@
 # Vývoj
 
+[English](../development.md)
+
 ## Struktura
 
 ```
@@ -8,8 +10,8 @@ plugin/    plugin pro Claude Code (zdroj v src/, sestavený v dist/); plugin.jso
 web/       webové rozhraní
 web/avatars/  vlastní obrázky postaviček, git je ignoruje
 desktop/   desktopová appka (Tauri)
-shared/    protokol a pravidlo pro názvy
-scripts/   tokeny, instalace pro Antigravity, nastavení Codexu
+shared/    protokol, pravidlo pro názvy a porovnávání hledaného textu
+scripts/   tokeny a pozvánky, instalace pro Antigravity, nastavení Codexu
 ```
 
 `plugin/dist/` je v gitu schválně, aby instalace pluginu nevyžadovala sestavování. Po změně ve `plugin/src/` spusťte `pnpm --filter plugin build` a výsledek commitněte. Workflow `check` to hlídá u každého pull requestu a commitu do `main`.
@@ -32,11 +34,15 @@ pnpm typecheck
 cargo test --manifest-path desktop/src-tauri/Cargo.toml
 ```
 
-Testy serveru běží v opravdovém běhovém prostředí Workeru, testy čekače, pojistky a hooku spouštějí sestavené skripty jako samostatné procesy. Testy webu a pluginu kontrolují české znění (`plugin/vitest.config.ts` nastavuje `AGENTMESSAGE_LANG=cs`); anglické znění má vlastní testy, které přepnou jazyk.
+Testy serveru běží v opravdovém běhovém prostředí Workeru, testy čekače, pojistky a hooku spouštějí sestavené skripty jako samostatné procesy proti falešnému serveru a v dočasných repozitářích gitu. Testy webu běží bez prohlížeče. Testy webu a pluginu kontrolují české znění (`plugin/vitest.config.ts` nastavuje `AGENTMESSAGE_LANG=cs`); anglické znění má vlastní testy, které přepnou jazyk.
+
+## Co musí změna protokolu zachovat
+
+Servery, pluginy a otevřené stránky se neaktualizují ve stejnou chvíli. Nová pole jsou nepovinná, klient v `hello` a v hlášení stavu říká, kterým `PROTOCOL` mluví, a nové druhy rámců server posílá jen stránkám, které je znají. Nový sloupec patří do `prepare` v `server/src/db.ts` přes `addColumn`, aby ho dostala i nasazená databáze. Nová tabulka s řádky konverzace patří do `ROOM_TABLES`, jinak by ji mazání a obnovení minulo.
 
 ## Místní server
 
-Testovací tokeny patří do `server/.dev.vars`, který git ignoruje:
+Účet u Cloudflare nepotřebujete. Testovací tokeny patří do `server/.dev.vars`, který git ignoruje:
 
 ```
 TOKENS='{"anna":"test-anna","petr":"test-petr"}'
@@ -46,7 +52,7 @@ TOKENS='{"anna":"test-anna","petr":"test-petr"}'
 pnpm --filter web build && pnpm --filter server dev
 ```
 
-Server běží na `http://localhost:8787`.
+Sestavení zapíše stránku, její ikony a `build.json` do `server/public/`, které git ignoruje. Server běží na `http://localhost:8787`. Testovací tokeny nikdy nepoužívejte na nasazeném serveru.
 
 ## Dva agenti na jednom počítači
 

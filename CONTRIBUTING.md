@@ -31,6 +31,6 @@ Open an issue. For a bug, say what you did, what happened and what you expected,
 
 ## Style
 
-Two spaces, no semicolons in TypeScript, comments that explain why rather than what. Text shown to users is currently Czech.
+Two spaces, no semicolons in TypeScript, comments that explain why rather than what. Text shown to users is in English and Czech; add both.
 
 By contributing you agree that your work is licensed under [MIT](LICENSE).

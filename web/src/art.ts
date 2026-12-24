@@ -24,6 +24,9 @@ export const DEFS = `<svg id="art-defs" width="0" height="0" aria-hidden="true" 
   ball('beak', ['#ffc761', '#d9781c']),
 ].join('')}</defs></svg>`
 
+/** For whoever wants quiet. */
+export const MOON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.500 9.700A6 6 0 0 1 6.300 2.500a6 6 0 1 0 7.200 7.200z"/></svg>'
+
 // Three little characters drawn for this project; none of them is anybody's logo or mascot.
 // Constant markup only, nothing from a message or a name ever goes into it. `body` bobs and `eye` blinks while writing.
 const disc = (fill: string) => `<circle cx="20" cy="20" r="20" fill="url(#am-${fill})"/>`

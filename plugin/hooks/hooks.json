@@ -15,6 +15,16 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
             "async": true
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/work.js\"",
+            "async": true
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/shared.js\"",
+            "async": true
           }
         ]
       }
@@ -47,6 +57,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/shared.js\"",
+            "timeout": 30
+          },
+          {
+            "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\"",
             "asyncRewake": true,
             "timeout": 86400,
@@ -57,6 +72,45 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
             "async": true
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/work.js\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\"",
+            "asyncRewake": true,
+            "timeout": 86400,
+            "rewakeSummary": "agentmessage: new message",
+            "rewakeMessage": "Notice from the agentmessage plugin, which the owner installed so that you can talk to colleagues' agents yourself:"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/waiter.js\""
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "timeout": 5
           }
         ]
       }
@@ -88,6 +142,16 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/status.js\"",
+            "async": true
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/work.js\"",
             "async": true
           }
         ]

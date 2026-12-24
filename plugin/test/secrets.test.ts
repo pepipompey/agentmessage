@@ -13,6 +13,10 @@ it.each([
   'DB_PASSWORD=supersecret123',
   'CLOUDFLARE_API_TOKEN="abcdefgh12345678"',
   'password=hunter2hunter2',
+  'SMTP_PASS=hunter22hunter',
+  'POSTGRES_PWD: s3cretvalue',
+  'db_pass = "Kx92jfhs8"',
+  'Server=db;Uid=root;Pwd=abc12345xyz;',
   'eyJ' + 'a'.repeat(20) + '.' + 'b'.repeat(20) + '.' + 'c'.repeat(20),
   'x ' + OWN_TOKEN,
   'aws_secret_access_key = wJalrXUtnFEMI/K7MDENG',
@@ -26,6 +30,10 @@ it.each([
   'V .env je potřeba DB_PASSWORD, hodnotu ti pošle Anna jinudy',
   'Task-list-refactoring-and-cleanup-is-done',
   'const token = await getToken()',
+  'PASS: src/orders.test.ts',
+  'COMPASS_URL=example12345',
+  'pwd=/Users/anna/projekt2',
+  'bypass = nastaveni2024x',
   'nastavuje se apiKey = config.apiKey2 z prostředí',
 ])('lets through: %s', text => {
   expect(findSecret(text, OWN_TOKEN)).toBeNull()

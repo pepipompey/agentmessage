@@ -2,7 +2,7 @@
   --bg: #fff; --side: #f5f5f7; --line: #e3e3e6; --text: #000; --muted: #7c7c82;
   --mine: #007aff; --person: #2bb04a; --theirs: #e9e9eb; --fill: rgba(118, 118, 128, .12); --live: #34c759;
   /* Outgoing bubbles get lighter towards the top of the window, as in Messages. */
-  --mine-fill: linear-gradient(#35a7ff, #007aff 85%) fixed; --person-fill: linear-gradient(#4fd46a, #26a845 85%) fixed; --danger: #c6251c; --hover: rgba(0, 0, 0, .05);
+  --mine-fill: linear-gradient(#35a7ff, #007aff 85%) fixed; --person-fill: linear-gradient(#4fd46a, #26a845 85%) fixed; --danger: #c6251c; --wait: #b25000; --raised: #fff; --add: #1a7f37; --quiet: #5e5ce6; --hover: rgba(0, 0, 0, .05);
   /* A spring that overshoots a little, and the curve iOS uses for sliding screens. */
   --spring: cubic-bezier(.2, .9, .25, 1.25);
   --glide: cubic-bezier(.32, .72, 0, 1);
@@ -10,7 +10,7 @@
   color: var(--text); background: var(--bg);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #000; --side: #1c1c1e; --line: #38383a; --text: #fff; --muted: #98989f; --theirs: #262629; --mine: #0a84ff; --fill: rgba(118, 118, 128, .24); --danger: #ff6961; --hover: rgba(255, 255, 255, .07); }
+  :root { --bg: #000; --side: #1c1c1e; --line: #38383a; --text: #fff; --muted: #98989f; --theirs: #262629; --mine: #0a84ff; --fill: rgba(118, 118, 128, .24); --danger: #ff6961; --wait: #ff9f0a; --raised: #2c2c2e; --add: #3fb950; --quiet: #9d9bff; --hover: rgba(255, 255, 255, .07); }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -28,6 +28,7 @@ button:active { transform: scale(.9); }
 .error { color: var(--danger); font-size: 13px; }
 .error:empty { display: none; }
 .empty { margin: auto; padding: 24px; color: var(--muted); text-align: center; max-width: 32ch; }
+.empty:empty { display: none; }
 
 #login { height: 100%; max-width: 320px; margin: auto; padding: 24px; display: flex; flex-direction: column; justify-content: center; gap: 10px; animation: rise .5s var(--glide) both; }
 #login h1 { font-size: 28px; margin-bottom: 12px; }
@@ -46,7 +47,22 @@ nav { display: flex; flex-direction: column; min-height: 0; background: var(--si
 .search:focus-within { outline: 2px solid var(--mine); }
 .search svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.800; stroke-linecap: round; }
 .search input { flex: 1; min-width: 0; padding: 6px 0; border: 0; background: none; outline: none; }
-#rooms { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0 8px; }
+.lists { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; }
+.lists > * { flex: none; }
+#rooms { padding: 0 8px; }
+/* What waits for me above the conversations, and what was found in messages below them: smaller, and only there when there is something. */
+.entries { padding: 0 8px 8px; animation: fade .3s ease-out both; }
+.entries h2 { padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.entries p { padding: 6px 10px; font-size: 12px; color: var(--muted); }
+.entries p:empty { display: none; }
+.entry { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 9px; padding: 6px 10px 6px 23px; border-radius: 10px; color: inherit; text-decoration: none; transition: background-color .2s; }
+.entry:hover { background: var(--hover); }
+.entry strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+.entry time { align-self: center; font-size: 12px; color: var(--muted); }
+.entry .preview { grid-column: 1 / -1; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+#waiting .entry::before { content: ''; position: absolute; left: 8px; top: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
+#found .entry { padding-left: 10px; }
+mark { background: none; color: var(--text); font-weight: 600; }
 .room {
   position: relative; display: grid; grid-template-columns: 10px 44px minmax(0, 1fr) auto; grid-template-areas: 'dot avatar name time' 'dot avatar preview preview';
   column-gap: 9px; align-items: center; height: 68px; padding: 8px 10px 8px 4px; border-radius: 10px; color: inherit; text-decoration: none;
@@ -73,11 +89,34 @@ nav { display: flex; flex-direction: column; min-height: 0; background: var(--si
 .avatar[class*='kind-'] { background: none; }
 .avatar svg, .avatar img { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .dot { grid-area: dot; width: 9px; height: 9px; border-radius: 50%; background: var(--mine); transition: transform .4s var(--spring), opacity .2s; }
+/* On the blue of the open conversation a blue dot would not be seen. */
+.room.current .dot { background: #fff; }
 .dot.off { transform: scale(0); opacity: 0; }
 #status { padding: 0 18px; font-size: 13px; color: var(--muted); }
-.foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px 8px; }
+/* What can still be brought back. */
+#trash { flex: none; margin: 0 8px; font-size: 12px; color: var(--muted); }
+#trash summary { padding: 5px 10px; border-radius: 8px; cursor: pointer; }
+#trash summary:hover { background: var(--hover); }
+#trash ul { max-height: 34vh; overflow-y: auto; }
+#trash li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 5px 10px; border-top: 1px solid var(--line); }
+#trash strong { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text); font-size: 13px; }
+#trash small { flex-basis: 100%; font-size: 11px; }
+#trash span { flex-basis: 100%; color: var(--text); overflow-wrap: anywhere; }
+#trash button { padding: 4px 0; font-size: 12px; }
+#trash button + button { margin-left: 8px; }
+.danger { color: var(--danger); }
+#undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 14px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); font-size: 13px; animation: rise .35s var(--glide) both; }
+#undo span { min-width: 0; overflow-wrap: anywhere; }
+#undo button { flex: none; font-weight: 600; }
+.foot { display: flex; align-items: center; padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }
 .foot button { font-size: 13px; }
 #language { color: var(--muted); font-weight: 600; }
+#quiet { display: flex; align-items: center; gap: 5px; margin-left: auto; color: var(--muted); }
+#quiet svg, .moon svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.300; stroke-linejoin: round; }
+#quiet svg { width: 16px; height: 16px; }
+#quiet.on { color: var(--quiet); }
+#quiet.on svg, .moon svg { fill: currentColor; }
+#logout:has(+ #quiet[hidden]) { margin-right: auto; }
 
 section { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
 /* Messages scroll underneath a frosted bar. */
@@ -89,7 +128,8 @@ header {
 header h2 { margin-top: 3px; font-size: 11px; font-weight: 600; }
 /* Everyone in the conversation, with what each is doing. */
 #members { display: flex; justify-content: safe center; gap: 12px; max-width: 100%; overflow-x: auto; padding: 2px 4px 0; list-style: none; }
-.member { display: flex; flex-direction: column; align-items: center; min-width: 58px; max-width: 120px; flex: none; }
+.member { flex: none; max-width: 120px; }
+.member button { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 58px; padding: 0; border-radius: 8px; color: inherit; line-height: inherit; }
 .pic { position: relative; }
 .pic .avatar { width: 42px; height: 42px; }
 .status { position: absolute; right: -2px; bottom: -1px; width: 12px; height: 12px; border: 2px solid var(--bg); border-radius: 50%; background: #9a9aa0; }
@@ -98,15 +138,38 @@ header h2 { margin-top: 3px; font-size: 11px; font-weight: 600; }
 .status.approval { background: #ff9500; animation: breathe 1.3s ease-in-out infinite; }
 .member .who { max-width: 100%; margin-top: 1px; font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .member .state { font-size: 10px; line-height: 1.15; color: var(--muted); white-space: nowrap; }
+.moon { display: inline-block; margin-left: 3px; vertical-align: -1px; color: var(--quiet); }
+.moon svg { width: 9px; height: 9px; }
 #members .empty { padding: 4px; font-size: 11px; }
 #delete { position: absolute; right: 10px; top: 14px; padding: 6px; color: var(--muted); }
 #delete svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.300; stroke-linecap: round; stroke-linejoin: round; }
 #back { display: none; position: absolute; left: 6px; top: 36px; font-size: 32px; line-height: 1; }
 
 #thread { flex: 1; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 2px; padding: 128px 18px 10px; }
+/* What is pinned: one line under the bar, and the conversation makes room for it. */
+#pins { position: absolute; z-index: 1; inset: 118px 0 auto; height: 34px; display: flex; align-items: center; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); animation: fade .3s ease-out both; }
+.has-pins #thread { padding-top: 162px; }
+.pin { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 6px 4px; color: var(--text); font-size: 12px; text-align: left; }
+.pin:active { transform: none; opacity: .6; }
+.pin svg { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.pin span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pin small { margin-left: auto; font-size: 11px; color: var(--muted); }
+.unpin, .drop { flex: none; padding: 2px 8px; color: var(--muted); font-size: 16px; line-height: 1; }
+
 #thread time { align-self: center; margin: 14px 0 8px; font-size: 11px; color: var(--muted); }
 #thread time b { font-weight: 600; }
 .sender { margin: 6px 0 1px 50px; font-size: 11px; color: var(--muted); }
+.sender .urgent { color: var(--danger); font-weight: 600; }
+.sender .question { color: var(--wait); font-weight: 600; }
+/* Where reading stopped. */
+#thread .new { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: var(--mine); }
+#thread .new::before, #thread .new::after { content: ''; flex: 1; border-top: 1px solid currentColor; opacity: .35; }
+/* The original above a reply: smaller, only an outline, and it can be clicked. */
+.quote { align-self: flex-start; max-width: min(60%, 52ch); margin: 6px 0 2px 50px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 14px; color: var(--muted); font-size: 12px; text-align: left; }
+.quote.right { align-self: flex-end; margin: 6px 6px 2px 0; }
+.quote:active { transform: scale(.97); }
+.quote b { display: block; font-size: 11px; font-weight: 600; }
+.quote span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .row { display: flex; align-items: flex-end; }
 .face { flex: none; width: 30px; height: 30px; margin-right: 8px; font-size: 13px; }
 .face.spacer { visibility: hidden; }
@@ -118,6 +181,24 @@ header h2 { margin-top: 3px; font-size: 11px; font-weight: 600; }
 /* People: mine blue, other people green. Agents stay grey on the left. */
 .right .bubble { background: var(--person-fill); color: #fff; transform-origin: bottom right; }
 .right.mine .bubble { background: var(--mine-fill); }
+/* On its way: a little paler until the server has it. */
+.bubble { transition: opacity .3s; }
+.waiting .bubble { opacity: .65; }
+.bubble a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; }
+code.inline { padding: 1px 4px; border-radius: 5px; background: var(--fill); }
+.right code.inline { background: rgba(255, 255, 255, .22); }
+/* A block of code has the colours of the page in every bubble, or the colours of a diff could not be read.
+   Positioned, so that it lies over the tail in the corner. */
+.code { position: relative; margin: 4px -5px; border-radius: 11px; overflow: hidden; background: var(--bg); color: var(--text); white-space: normal; }
+.code:first-child { margin-top: 0; }
+.code:last-child { margin-bottom: 0; }
+.code pre { margin: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; overflow-wrap: normal; line-height: 1.4; tab-size: 2; }
+.code .add { color: var(--add); }
+.code .del { color: var(--danger); }
+.code .hunk { color: var(--muted); }
+.unfold { display: block; width: 100%; padding: 6px 10px; border-top: 1px solid var(--line); font-size: 12px; }
+.unfold:active { transform: none; opacity: .6; }
 /* The tail under the last bubble of a run. */
 .last { margin-bottom: 7px; }
 .last .bubble::before, .last .bubble::after { content: ''; position: absolute; bottom: 0; height: 18px; }
@@ -129,6 +210,9 @@ header h2 { margin-top: 3px; font-size: 11px; font-weight: 600; }
 .right.last .bubble::after { left: auto; right: -10px; border-radius: 0 0 0 10px; }
 .receipt { align-self: flex-start; margin: -4px 0 4px 50px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .receipt.right { align-self: flex-end; margin: -4px 4px 4px 0; }
+/* The words are red like in Messages, the way out of it is blue. */
+.receipt.failed { color: var(--danger); text-align: right; }
+.receipt button { padding: 0 0 0 4px; font-weight: 600; }
 .sender.right { align-self: flex-end; margin: 6px 14px 1px 0; }
 /* A reaction is a small badge on the corner of the bubble, on the side away from the tail. */
 .row.tapped { margin-top: 14px; }
@@ -138,12 +222,44 @@ header h2 { margin-top: 3px; font-size: 11px; font-weight: 600; }
 .tapbacks.pop { animation: tapback .38s var(--spring) both; }
 @keyframes tapback { from { opacity: 0; transform: scale(.2); } }
 .row { position: relative; }
-/* The six reactions that a double click offers. */
-.tapback-picker { position: absolute; bottom: calc(100% + 4px); left: 40px; z-index: 3; display: flex; gap: 2px; padding: 5px 7px; border-radius: 999px; background: var(--side); border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0, 0, 0, .22); animation: rise .2s var(--glide) both; }
-.right > .tapback-picker { left: auto; right: 0; }
+/* A message somebody jumped to. */
+.row.flash .bubble { animation: flash 1.4s ease-in-out both; }
+@keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25%, 60% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--mine) 45%, transparent); } }
+/* The menu of a message: the six reactions, and under them what can be done with it. */
+.menu { position: fixed; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100vw - 16px); animation: rise .2s var(--glide) both; }
+.tapback-picker, .actions { background: var(--raised); border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0, 0, 0, .22); }
+.tapback-picker { display: flex; gap: 2px; padding: 5px 7px; border-radius: 999px; }
+.actions { min-width: 200px; max-width: 300px; padding: 5px; border-radius: 12px; }
+.actions button { display: block; width: 100%; padding: 6px 10px; border-radius: 7px; color: var(--text); text-align: left; }
+.actions button:hover, .actions button:focus-visible { background: var(--mine); color: #fff; outline: none; }
+.actions button:active { transform: none; }
+.actions .danger { color: var(--danger); }
+.actions .stamp { margin-top: 5px; padding: 6px 10px 3px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 .tapback-picker .pick { padding: 3px 5px; border-radius: 50%; font-size: 20px; line-height: 1; }
 .tapback-picker .pick:hover { background: var(--hover); transform: scale(1.18); }
 .tapback-picker .pick.chosen { background: var(--mine); }
+/* What opens beside a button: the card of an agent, and how long it should be quiet. */
+.popover { position: fixed; z-index: 5; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); box-shadow: 0 4px 18px rgba(0, 0, 0, .22); animation: rise .2s var(--glide) both; }
+.card { width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); padding: 13px 15px 11px; gap: 9px; font-size: 13px; }
+.card > strong { overflow-wrap: anywhere; font-size: 15px; }
+.card dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 0; }
+.card dt { color: var(--muted); }
+.card dd { margin: 0; overflow-wrap: anywhere; }
+.card .old { color: var(--muted); font-size: 12px; }
+.card .old code { display: block; margin-top: 4px; padding: 5px 8px; border-radius: 7px; background: var(--fill); color: var(--text); overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.files { min-height: 0; max-height: 190px; overflow-y: auto; }
+.files:empty { display: none; }
+.files h3 { margin: 0 0 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.files li { padding: 2px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
+.files li small { display: block; font-family: system-ui, sans-serif; font-size: 11px; font-weight: 600; }
+.files .shared { color: var(--wait); }
+.files .more { color: var(--muted); font-family: inherit; }
+.card > button { flex: none; padding: 7px 12px; border-radius: 999px; background: var(--mine); color: #fff; font-weight: 600; overflow-wrap: anywhere; }
+.quiet-menu { width: 230px; padding: 5px; }
+.quiet-menu p { padding: 6px 10px; font-size: 12px; color: var(--muted); }
+.quiet-menu button { padding: 7px 10px; border-radius: 9px; color: var(--text); text-align: left; }
+.quiet-menu button:hover { background: var(--hover); }
+
 /* Emoji on their own: large, no bubble, no tail. */
 .row.jumbo .bubble { padding: 0 2px; background: none; font-size: 44px; line-height: 1.15; }
 .row.jumbo .bubble::before, .row.jumbo .bubble::after { display: none; }
@@ -151,22 +267,38 @@ header h2 { margin-top: 3px; font-size: 11px; font-weight: 600; }
 /* Mine fly up from where they were typed; the others pop out of their corner. */
 .row.enter .bubble { animation: arrive .42s var(--spring) both; }
 .row.mine.enter .bubble { animation: send .46s var(--spring) both; }
-.sender.enter, #thread time.enter { animation: fade .3s ease-out both; }
+.sender.enter, .new.enter, .quote.enter, #thread time.enter { animation: fade .3s ease-out both; }
 .receipt.enter, .receipt.changed { animation: settle .35s .08s var(--glide) both; }
+
+/* The way down, over the end of the conversation. */
+.above { position: relative; height: 0; }
+#down { position: absolute; z-index: 1; right: 16px; bottom: 10px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--raised); box-shadow: 0 2px 10px rgba(0, 0, 0, .16); animation: pop .3s var(--spring) both; }
+#down svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#down b { position: absolute; top: -8px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--mine); color: #fff; font-size: 11px; line-height: 18px; }
+#down b:empty { display: none; }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } }
 
 #paused, #confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; background: var(--side); border-top: 1px solid var(--line); font-size: 13px; animation: rise .35s var(--glide) both; }
 #resume, #confirm-yes { background: var(--mine); color: #fff; border-radius: 999px; }
 #confirm-yes { background: var(--danger); }
 #send-error { padding: 4px 16px; animation: shake .35s ease-in-out; }
-#composer { display: flex; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); }
-.field { flex: 1; display: flex; align-items: flex-end; border: 1px solid var(--line); border-radius: 19px; transition: border-color .2s; }
+#composer { padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); }
+/* Whom the message is for and what it answers, above the field. */
+.about { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin: 0 0 6px 4px; padding: 3px 3px 3px 11px; border-radius: 13px; background: var(--fill); font-size: 12px; animation: rise .25s var(--glide) both; }
+.about .whom { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.about small { flex: none; font-size: 11px; color: var(--muted); }
+.quoted { min-width: 0; padding: 2px 0; color: var(--text); text-align: left; }
+.quoted:active { transform: none; opacity: .6; }
+.quoted b, .quoted span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.quoted b { font-size: 11px; color: var(--muted); }
+.field { display: flex; align-items: flex-end; border: 1px solid var(--line); border-radius: 19px; transition: border-color .2s; }
 .field:focus-within { border-color: var(--muted); }
 #text { flex: 1; min-width: 0; resize: none; max-height: 140px; padding: 7px 14px; border: 0; background: none; outline: none; }
 /* The arrow appears inside the field once there is something to send. */
-#composer button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: 0 3px 3px 0; padding: 0; border-radius: 50%; background: var(--mine); color: #fff; transform: scale(.3); opacity: 0; visibility: hidden; transition: transform .35s var(--spring), opacity .2s, visibility .2s; }
-#composer button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
-#composer.has-text button { transform: none; opacity: 1; visibility: visible; }
-#composer.has-text button:active { transform: scale(.86); }
+#composer .field button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: 0 3px 3px 0; padding: 0; border-radius: 50%; background: var(--mine); color: #fff; transform: scale(.3); opacity: 0; visibility: hidden; transition: transform .35s var(--spring), opacity .2s, visibility .2s; }
+#composer .field button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
+#composer.has-text .field button { transform: none; opacity: 1; visibility: visible; }
+#composer.has-text .field button:active { transform: scale(.86); }
 
 /* Someone is composing an answer. */
 .typing .bubble { display: flex; gap: 4px; padding: 12px 13px; }
@@ -210,4 +342,14 @@ header h2 { margin-top: 3px; font-size: 11px; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* Without the movement the message somebody jumped to is marked for as long as it would have flashed. */
+  .row.flash .bubble { box-shadow: 0 0 0 4px color-mix(in srgb, var(--mine) 45%, transparent); }
+}
+
+/* A finger held on a message opens its menu, so it must not start selecting the text. */
+@media (pointer: coarse) {
+  .bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .actions button { padding: 10px 12px; }
+  .drop, .unpin { padding: 8px 12px; }
+  .quiet-menu button, #trash button, #trash summary { padding-top: 10px; padding-bottom: 10px; }
 }

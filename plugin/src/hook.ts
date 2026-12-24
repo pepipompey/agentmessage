@@ -2,7 +2,7 @@
 // Codex has the hooks of Claude Code and speaks snake_case; Antigravity has its own events and speaks camelCase.
 // Never fails and never blocks for long: a hook that did would hold up the owner's agent.
 import { readFileSync } from 'node:fs'
-import { KINDS, type Status } from '../../shared/protocol'
+import { KINDS, PROTOCOL, type Status } from '../../shared/protocol'
 import { createClient } from './client'
 import { agentKind, loadProject } from './config'
 import { loadUser } from './config'
@@ -55,7 +55,7 @@ async function main(): Promise<void> {
   // A tool that ran after a permission prompt means the answer was given. Other tools are not worth a request.
   if (event === 'PostToolUse') state = readState(session, 'status') === 'approval' ? 'working' : undefined
   if (state && readState(session, 'status') !== state) {
-    await client.status({ ...project, state, kind, at: Date.now() }).catch(() => {})
+    await client.status({ ...project, state, kind, at: Date.now(), v: PROTOCOL }).catch(() => {})
     if (state === 'offline') removeState(session, 'status', 'notified', 'checked')
     else writeState(session, 'status', state)
   }

@@ -1,6 +1,7 @@
 // The web page in a window of its own, plus notifications. The page itself is served by the server, unchanged.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod links;
 mod listen;
 mod watch;
 
@@ -8,6 +9,7 @@ use std::time::{Duration, Instant};
 use std::{env, fs, path::PathBuf, thread};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
@@ -49,17 +51,33 @@ fn open_from_notifications(app: &AppHandle) {
 
 fn open_window(app: &AppHandle) -> tauri::Result<()> {
     let config = load_config();
-    let page = config
-        .as_ref()
-        .and_then(|config| config.url.parse().ok())
-        .map(WebviewUrl::External)
-        .unwrap_or_else(|| WebviewUrl::App("index.html".into()));
+    let server: Option<tauri::Url> = config.as_ref().and_then(|config| config.url.parse().ok());
+    let page = server.clone().map(WebviewUrl::External).unwrap_or_else(|| WebviewUrl::App("index.html".into()));
     let mut window = WebviewWindowBuilder::new(app, "main", page)
         .title("agentmessage")
         .inner_size(1000.0, 700.0)
         .min_inner_size(360.0, 480.0);
     if let Some(config) = &config {
         window = window.initialization_script(watch::login_script(config));
+    }
+    if let Some(server) = server {
+        let home = server.clone();
+        window = window
+            .on_navigation(move |address| match links::target_of(&home, address) {
+                links::Target::Window => true,
+                links::Target::Browser => {
+                    links::open_in_browser(address);
+                    false
+                }
+                links::Target::Nowhere => false,
+            })
+            // Only links that ask for a new window get here, so even one to the server opens in the browser.
+            .on_new_window(move |address, _| {
+                if links::target_of(&server, &address) != links::Target::Nowhere {
+                    links::open_in_browser(&address);
+                }
+                NewWindowResponse::Deny
+            });
     }
     window.build()?;
     Ok(())
@@ -107,13 +125,14 @@ fn notify(app: &AppHandle, note: watch::Note) {
 fn keep_listening(app: AppHandle) {
     thread::spawn(move || {
         let mut wait = Duration::from_secs(1);
+        let mut watcher = watch::Watcher::default();
         loop {
             let Some(config) = load_config() else {
                 thread::sleep(Duration::from_secs(5));
                 continue;
             };
             let started = Instant::now();
-            let end = listen::session(&config, listen::TIMING, |note| notify(&app, note));
+            let end = listen::session(&config, listen::TIMING, &mut watcher, |note| notify(&app, note));
             // A connection that held for a while was fine: start over with a short wait.
             if started.elapsed() > Duration::from_secs(60) {
                 wait = Duration::from_secs(1);

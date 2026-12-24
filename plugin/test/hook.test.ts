@@ -76,7 +76,7 @@ const markSentRecently = () => { mkdirSync(join(home, 'state'), { recursive: tru
 
 it('reports Antigravity as its own agent next to Claude, and answers with an empty object', async () => {
   expect(await agy('SessionStart')).toBe('{}')
-  expect(requests[0]).toMatchObject({ path: '/api/status', body: { room: 'shop', agent: 'eshop-antigravity', state: 'online', kind: 'antigravity' } })
+  expect(requests[0]).toMatchObject({ path: '/api/status', body: { room: 'shop', agent: 'eshop-antigravity', state: 'online', kind: 'antigravity', v: 2 } })
 })
 
 it('says working once per turn however many times the model is called', async () => {
@@ -127,7 +127,7 @@ it('waits a short while for the answer after it wrote, and goes on when it comes
   const out = JSON.parse(await agy('Stop', {}, { AGENTMESSAGE_WAIT: '5' }))
   expect(out.decision).toBe('continue')
   expect(out.reason).toContain('petr/web')
-  expect(hellos[0]).toMatchObject({ type: 'hello', role: 'waiter', room: 'shop', agent: 'eshop-antigravity', kind: 'antigravity', token: 't' })
+  expect(hellos[0]).toMatchObject({ type: 'hello', role: 'waiter', room: 'shop', agent: 'eshop-antigravity', kind: 'antigravity', token: 't', v: 2 })
 })
 
 it('gives up waiting after the time it was given, and ignores what is for someone else', async () => {

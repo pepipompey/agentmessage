@@ -33,6 +33,16 @@ export function loadUser(): User | null {
   return address ? { url: address, token } : null
 }
 
+/** With `"work": false` the owner keeps to themselves where their repository stands. */
+export const sharesWork = (): boolean => readJson(join(home(), 'config.json'))?.work !== false
+
+/** Which messages may interrupt a turn. By default what is urgent or comes from a person; `"interrupt"` in config.json says "all" or "none". */
+export function interrupts(): (message: { from: string; urgent?: boolean }) => boolean {
+  const wanted = readJson(join(home(), 'config.json'))?.interrupt
+  if (wanted === 'all' || wanted === 'none') return () => wanted === 'all'
+  return ({ from, urgent }) => !!urgent || !from.includes('/')
+}
+
 /** A missing https:// is added: a waiter that cannot open its socket has nobody to tell. */
 function serverUrl(value: string): string | null {
   const text = value.trim()
@@ -50,4 +60,11 @@ export function loadProject(dir: string, kind: AgentKind = 'claude'): Project | 
   const { room } = readJson(join(dir, '.agentmessage.json')) ?? {}
   if (typeof room !== 'string' || !slug(room)) return null
   return { room: slug(room), agent: agentSlug(dir, kind) }
+}
+
+/** `"shared"` in `.agentmessage.json`: paths and patterns of files that several people build on. Only places inside the folder count,
+ *  and nothing that names no place at all, such as `**`: a colleague can change this file, and it must not make everything shared. */
+export function sharedFiles(dir: string): string[] {
+  const { shared } = readJson(join(dir, '.agentmessage.json')) ?? {}
+  return Array.isArray(shared) ? shared.filter(path => typeof path === 'string' && !/^[\\/]|\0|^[*?./\\]*$/.test(path) && !path.split(/[\\/]/).includes('..')) : []
 }

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,6 +16,7 @@ let sockets: WebSocket[]
 let unread: Unread[]
 let answerPings: boolean
 let rejectToken: boolean
+let misunderstand: boolean
 let onHello: ((socket: WebSocket) => void) | undefined
 let home: string
 let project: string
@@ -34,6 +35,7 @@ const listen = (at = 0) => new Promise<void>(resolve => {
       hellos.push(JSON.parse(text))
       // Like the real server: a refused token gets no `ready`, only the close code.
       if (rejectToken) return socket.close(4003, 'unauthorized')
+      if (misunderstand) return socket.close(1008, 'bad frame')
       socket.send(JSON.stringify({ type: 'ready', person: 'anna', unread }))
       onHello?.(socket)
     })
@@ -45,7 +47,7 @@ const stop = () => new Promise<void>(resolve => {
 })
 
 beforeEach(async () => {
-  hellos = []; sockets = []; unread = []; answerPings = true; rejectToken = false; onHello = undefined
+  hellos = []; sockets = []; unread = []; answerPings = true; rejectToken = false; misunderstand = false; onHello = undefined
   await listen()
   home = mkdtempSync(join(tmpdir(), 'am-home-'))
   project = join(mkdtempSync(join(tmpdir(), 'am-')), 'eshop')
@@ -58,15 +60,15 @@ afterEach(async () => {
   await stop()
 })
 
-function run(event = 'Stop', session = 's1', dir = project) {
+function run(event = 'Stop', session = 's1', dir = project, env: Record<string, string> = {}, more: Record<string, unknown> = {}) {
   const child = spawn(process.execPath, [script], {
-    env: { PATH: process.env.PATH, AGENTMESSAGE_HOME: home, AGENTMESSAGE_LANG: 'cs', CLAUDE_PROJECT_DIR: dir, AGENTMESSAGE_PING_MS: '200' },
+    env: { PATH: process.env.PATH, AGENTMESSAGE_HOME: home, AGENTMESSAGE_LANG: 'cs', CLAUDE_PROJECT_DIR: dir, CLAUDE_CODE_ENTRYPOINT: 'cli', AGENTMESSAGE_PING_MS: '200', ...env },
   })
   children.push(child)
   let stderr = '', stdout = ''
   child.stderr.on('data', d => { stderr += d })
   child.stdout.on('data', d => { stdout += d })
-  child.stdin.end(JSON.stringify({ hook_event_name: event, session_id: session, cwd: dir }))
+  child.stdin.end(JSON.stringify({ hook_event_name: event, session_id: session, cwd: dir, ...more }))
   const exit = new Promise<{ code: number | null; stderr: string; stdout: string }>(resolve =>
     child.on('close', code => resolve({ code, stderr, stdout })))
   return { child, exit }
@@ -83,7 +85,7 @@ it('wakes Claude for an unread message and says who wrote it', async () => {
   expect(code).toBe(2)
   expect(stderr).toContain('od petr/eshop')
   expect(stderr).toContain('read_messages')
-  expect(hellos[0]).toMatchObject({ type: 'hello', role: 'waiter', room: 'shop', agent: 'eshop', token: 't-anna', kind: 'claude' })
+  expect(hellos[0]).toMatchObject({ type: 'hello', role: 'waiter', room: 'shop', agent: 'eshop', token: 't-anna', kind: 'claude', v: 2 })
   expect(Number.isFinite(hellos[0].since)).toBe(true)
 })
 
@@ -146,10 +148,86 @@ it('keeps the connection while pings are answered', async () => {
   expect(hellos).toHaveLength(1)
 })
 
-it('leaves quietly when a newer session takes over the name', async () => {
-  onHello = socket => socket.close(4001, 'replaced')
-  const { code, stderr } = await run().exit
-  expect([code, stderr]).toEqual([0, ''])
+it('listens again when the newer session that took the name is gone', async () => {
+  let taken = true
+  onHello = socket => { if (taken) { push(socket, 1); socket.close(4001, 'replaced') } }
+  const { child, exit } = run()
+  // Twice at once, in case it was only an older waiter of this session. Then seldom.
+  await connected(3)
+  await wait(300)
+  expect(hellos).toHaveLength(3)
+  await wait(500)
+  expect(running(child)).toBe(true) // what came is for the other session to tell
+  taken = false
+  unread = [{ seq: 1, from: 'petr/eshop', to: null }]
+  expect((await exit).code).toBe(2)
+})
+
+it('ends with Claude Code, even when that was killed and no hook could say so', async () => {
+  const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+  children.push(claude)
+  const { exit } = run('Stop', 's1', project, { CLAUDE_PID: String(claude.pid) })
+  await connected(1)
+  claude.kill('SIGKILL')
+  expect(await exit).toEqual({ code: 0, stderr: '', stdout: '' })
+})
+
+it('counts as the later session when the owner opens an old one again', async () => {
+  run()
+  await connected(1)
+  run('SessionStart', 's1', project, {}, { source: 'compact' })
+  await connected(2)
+  run('SessionStart', 's1', project, {}, { source: 'resume' })
+  await connected(3)
+  expect(hellos[1].since).toBe(hellos[0].since)
+  expect(hellos[2].since).toBeGreaterThan(hellos[0].since)
+})
+
+it('goes on when the same session ends in another window', async () => {
+  const window = () => {
+    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+    children.push(claude)
+    return { CLAUDE_PID: String(claude.pid) }
+  }
+  const [older, newer] = [window(), window()]
+  const first = run('Stop', 's1', project, older)
+  await connected(1)
+  const second = run('SessionStart', 's1', project, newer, { source: 'resume' })
+  expect((await first.exit).code).toBe(0)
+  await run('SessionEnd', 's1', project, older).exit
+  await wait(600)
+  expect(running(second.child)).toBe(true)
+  await run('SessionEnd', 's1', project, newer).exit
+  expect((await second.exit).code).toBe(0)
+  expect(readdirSync(join(home, 'state'))).toEqual([])
+})
+
+it('says once that the server does not understand it, and does not keep trying', async () => {
+  misunderstand = true
+  const first = await run().exit
+  expect(first.code).toBe(2)
+  expect(first.stderr).toContain('verz')
+  const second = await run().exit
+  expect([second.code, second.stderr]).toEqual([0, ''])
+  expect(hellos).toHaveLength(2)
+})
+
+it('tries again when the server only grew tired of waiting for its hello', async () => {
+  onHello = socket => { if (hellos.length === 1) socket.close(1008, 'no hello') }
+  const { child } = run()
+  await connected(2)
+  expect(running(child)).toBe(true)
+})
+
+it('mends a start time that another hook left unreadable', async () => {
+  mkdirSync(join(home, 'state'))
+  for (const [i, broken] of ['', 'NaN', 'x'].entries()) {
+    writeFileSync(join(home, 'state', 's1.started'), broken)
+    run()
+    await connected(i + 1)
+    expect(hellos[i].since).toBeGreaterThan(Date.now() - 60_000)
+    expect(Number(readFileSync(join(home, 'state', 's1.started'), 'utf8'))).toBe(hellos[i].since)
+  }
 })
 
 it('reports a bad token once per session', async () => {
@@ -181,8 +259,10 @@ it('stops and cleans up at session end, but keeps the guard', async () => {
 })
 
 it('stays silent in a folder that is not set up', async () => {
-  const { code, stderr, stdout } = await run('Stop', 's2', mkdtempSync(join(tmpdir(), 'am-none-'))).exit
-  expect([code, stderr, stdout]).toEqual([0, '', ''])
+  const none = mkdtempSync(join(tmpdir(), 'am-none-'))
+  for (const event of ['Stop', 'Interrupt', 'StopFailure', 'SessionEnd']) {
+    expect(await run(event, 's2', none).exit).toEqual({ code: 0, stderr: '', stdout: '' })
+  }
   expect(hellos).toEqual([])
   expect(existsSync(join(home, 'state'))).toBe(false)
 })

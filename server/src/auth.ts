@@ -9,6 +9,12 @@ export const isAgentName = (v: unknown): v is string => {
   return parts.length === 2 && parts.every(isName)
 }
 
+/** A protocol version as a client gives it. */
+export const isVersion = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
+
+/** Whose agent it is; a person stands for themselves. */
+export const personOf = (name: string): string => name.split('/')[0]
+
 // Comparison time does not depend on how many leading characters match.
 function same(a: string, b: string): boolean {
   let diff = a.length ^ b.length
@@ -17,14 +23,19 @@ function same(a: string, b: string): boolean {
 }
 
 /** `tokens` is the TOKENS secret: JSON `{ person: token }`. */
+function people(tokens: string): [string, string][] {
+  try {
+    return Object.entries(JSON.parse(tokens)).filter((entry): entry is [string, string] => isName(entry[0]) && typeof entry[1] === 'string' && !!entry[1])
+  } catch { return [] }
+}
+
 export function personFor(token: string, tokens: string): string | null {
-  let entries: [string, unknown][]
-  try { entries = Object.entries(JSON.parse(tokens)) } catch { return null }
   let person: string | null = null
-  for (const [name, expected] of entries)
-    if (typeof expected === 'string' && expected && same(token, expected) && isName(name)) person = name
+  for (const [name, expected] of people(tokens)) if (same(token, expected)) person = name
   return person
 }
+
+export const isPerson = (name: string, tokens: string): boolean => people(tokens).some(([person]) => person === name)
 
 const graphemes = new Intl.Segmenter()
 /** A single emoji: one character as a person sees it, however many code points it takes (flags, skin tones, families, keycaps). */
