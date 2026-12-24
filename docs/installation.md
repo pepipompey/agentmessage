@@ -255,7 +255,7 @@ Plugin:
 claude plugin marketplace update agentmessage && claude plugin update agentmessage@agentmessage
 ```
 
-Start new sessions afterwards. The plugin has no version number, so Claude Code should tell versions apart by the commit and offer every change. That is what its documentation says; **a real update has not been tried yet.** If it says the plugin is up to date although the repository has changed, uninstall it and install it again.
+Start new sessions afterwards. The plugin has no version number, so Claude Code tells versions apart by the commit. An update from the earlier build numbered 0.1.0 worked in Claude Code 2.1.337 on macOS. If it says the plugin is up to date although the repository has changed, uninstall it and install it again.
 
 For Antigravity run `node scripts/install-antigravity.mjs` again. Codex runs the plugin from your checkout, so `git pull` is enough.
 

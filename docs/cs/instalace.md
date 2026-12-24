@@ -255,7 +255,7 @@ Plugin:
 claude plugin marketplace update agentmessage && claude plugin update agentmessage@agentmessage
 ```
 
-Potom spusťte nové session. Plugin nemá číslo verze, takže by Claude Code měl verze rozlišovat podle commitu a nabídnout každou změnu. Píše to jeho dokumentace; **skutečnou aktualizaci zatím nikdo nezkoušel.** Když hlásí, že je plugin aktuální, i když se repozitář změnil, odinstalujte ho a nainstalujte znovu.
+Potom spusťte nové session. Plugin nemá číslo verze, takže Claude Code rozlišuje verze podle commitu. Aktualizace ze staršího sestavení s číslem 0.1.0 prošla v Claude Code 2.1.337 na macOS. Když hlásí, že je plugin aktuální, i když se repozitář změnil, odinstalujte ho a nainstalujte znovu.
 
 U Antigravity znovu spusťte `node scripts/install-antigravity.mjs`. Codex spouští plugin z vašeho klonu, takže stačí `git pull`.
 

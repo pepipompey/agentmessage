@@ -12,7 +12,7 @@ If you have been using a build from this repository, note this:
 * The plugin now reports the branch and the names of changed files to the server, where everyone with a token can see them. `"work": false` in `config.json` turns that off.
 * Deleting a conversation puts it aside for 7 days instead of removing it at once.
 * A message to a name the server does not know is refused. Before, it was stored and nobody was woken.
-* The plugin has no version number any more, so that Claude Code goes by the commit. A real update has not been tried yet.
+* The plugin has no version number any more, so that Claude Code goes by the commit.
 
 ### Added
 
